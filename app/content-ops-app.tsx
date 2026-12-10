@@ -641,6 +641,30 @@ export default function ContentOpsApp({
     }, `${person.name}'s access was updated.`);
   };
 
+  const removeProfile = async (person: Person) => {
+    if (demoMode) {
+      setPeople((all) =>
+        all.map((entry) =>
+          entry.id === person.id
+            ? {
+                ...entry,
+                isActive: false,
+                accessStatus: 'rejected',
+                roles: [],
+              }
+            : entry,
+        ),
+      );
+      return showNotice(`${person.name} was removed from the tracker.`);
+    }
+    return mutateLive(async (supabase) => {
+      const { error } = await supabase.rpc('remove_profile_from_workspace', {
+        p_profile_id: person.id,
+      });
+      if (error) throw error;
+    }, `${person.name} was removed from the tracker.`);
+  };
+
   const toggleAkhilOwner = async (person: Person, enabled: boolean) => {
     const isAkhil = person.email.toLowerCase() === 'akhil@buildablelabs.com';
     if (!isAkhil || !isPrimaryAccessOwner)
@@ -1868,6 +1892,7 @@ export default function ContentOpsApp({
               onInvite={() => setInviteTarget('new')}
               onInvitePerson={(person) => setInviteTarget(person)}
               onManage={manageAccess}
+              onRemovePerson={removeProfile}
               onApprove={approveAccess}
               onReject={rejectAccess}
               onToggleAkhilOwner={toggleAkhilOwner}
@@ -4255,6 +4280,7 @@ function People({
   onInvite,
   onInvitePerson,
   onManage,
+  onRemovePerson,
   onApprove,
   onReject,
   onToggleAkhilOwner,
@@ -4268,6 +4294,7 @@ function People({
   onInvite: () => void;
   onInvitePerson: (person: Person) => void;
   onManage: (person: Person, active: boolean, roles: AppRole[]) => void;
+  onRemovePerson: (person: Person) => void;
   onApprove: (person: Person) => void;
   onReject: (person: Person) => void;
   onToggleAkhilOwner: (person: Person, enabled: boolean) => void;
@@ -4281,7 +4308,10 @@ function People({
     (person) => person.hasLogin && person.accessStatus === 'pending',
   );
   const rejectedPeople = people.filter(
-    (person) => person.hasLogin && person.accessStatus === 'rejected',
+    (person) => person.accessStatus === 'rejected',
+  );
+  const teamPeople = people.filter(
+    (person) => person.accessStatus !== 'rejected',
   );
   return (
     <>
@@ -4372,7 +4402,7 @@ function People({
       {canManageAccess && rejectedPeople.length > 0 && (
         <Card className="mb-5 bg-card">
           <CardHeader>
-            <CardTitle>Rejected requests</CardTitle>
+            <CardTitle>Removed and rejected people</CardTitle>
             <CardDescription>
               Rejected by mistake? Restore access to put the person back on the
               team. They need at least one responsibility, and Admin access
@@ -4447,7 +4477,7 @@ function People({
               </TableRow>
             </TableHeader>
             <TableBody>
-              {people.map((person) => (
+              {teamPeople.map((person) => (
                 <TableRow
                   key={`${person.id}-${person.hasLogin}-${person.isActive}-${person.roles.join(':')}`}
                   className="cursor-pointer"
@@ -4553,9 +4583,10 @@ function People({
           <DialogHeader>
             <DialogTitle>Remove this person from the tracker?</DialogTitle>
             <DialogDescription>
-              {removeTarget?.name} will lose access to the app. Their past
-              assignments, comments and activity history will stay in the
-              tracker. An Owner or Admin can restore access later.
+              {removeTarget?.name} will be removed from the team list and
+              will not be able to use the app. Their past content assignments,
+              comments and history stay in the tracker. You can restore them
+              later from Removed and rejected people.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -4570,11 +4601,7 @@ function People({
               disabled={busy}
               onClick={() => {
                 if (!removeTarget) return;
-                onManage(
-                  removeTarget,
-                  false,
-                  removeTarget.roles.filter((role) => role !== 'Owner'),
-                );
+                onRemovePerson(removeTarget);
                 setRemoveTarget(undefined);
               }}
             >
@@ -4760,7 +4787,7 @@ function AccessCard({
             >
               {person.hasLogin ? 'Save access' : 'Save after invitation'}
             </Button>
-            {person.accessStatus === 'active' && !isOwner && (
+            {person.accessStatus !== 'rejected' && !isOwner && (
               <Button
                 variant="destructive"
                 className="mt-2 w-full"

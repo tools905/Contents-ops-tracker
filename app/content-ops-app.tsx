@@ -4273,6 +4273,7 @@ function People({
   onToggleAkhilOwner: (person: Person, enabled: boolean) => void;
 }) {
   const [selectedPersonId, setSelectedPersonId] = useState<string>();
+  const [removeTarget, setRemoveTarget] = useState<Person>();
   const selectedPerson = people.find(
     (person) => person.id === selectedPersonId,
   );
@@ -4536,6 +4537,7 @@ function People({
                 isPrimaryAccessOwner={isPrimaryAccessOwner}
                 onInvite={() => onInvitePerson(selectedPerson)}
                 onManage={onManage}
+                onRemove={(person) => setRemoveTarget(person)}
                 onApprove={onApprove}
                 onToggleAkhilOwner={onToggleAkhilOwner}
               />
@@ -4543,6 +4545,44 @@ function People({
           )}
         </SheetContent>
       </Sheet>
+      <Dialog
+        open={Boolean(removeTarget)}
+        onOpenChange={(open) => !open && setRemoveTarget(undefined)}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Remove this person from the tracker?</DialogTitle>
+            <DialogDescription>
+              {removeTarget?.name} will lose access to the app. Their past
+              assignments, comments and activity history will stay in the
+              tracker. An Owner or Admin can restore access later.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setRemoveTarget(undefined)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={busy}
+              onClick={() => {
+                if (!removeTarget) return;
+                onManage(
+                  removeTarget,
+                  false,
+                  removeTarget.roles.filter((role) => role !== 'Owner'),
+                );
+                setRemoveTarget(undefined);
+              }}
+            >
+              Remove from tracker
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </>
   );
 }
@@ -4555,6 +4595,7 @@ function AccessCard({
   isPrimaryAccessOwner,
   onInvite,
   onManage,
+  onRemove,
   onApprove,
   onToggleAkhilOwner,
 }: {
@@ -4565,6 +4606,7 @@ function AccessCard({
   isPrimaryAccessOwner: boolean;
   onInvite: () => void;
   onManage: (person: Person, active: boolean, roles: AppRole[]) => void;
+  onRemove: (person: Person) => void;
   onApprove: (person: Person) => void;
   onToggleAkhilOwner: (person: Person, enabled: boolean) => void;
 }) {
@@ -4718,6 +4760,16 @@ function AccessCard({
             >
               {person.hasLogin ? 'Save access' : 'Save after invitation'}
             </Button>
+            {person.accessStatus === 'active' && !isOwner && (
+              <Button
+                variant="destructive"
+                className="mt-2 w-full"
+                disabled={busy}
+                onClick={() => onRemove(person)}
+              >
+                Remove from tracker
+              </Button>
+            )}
             <Button
               variant="outline"
               className="mt-2 w-full"

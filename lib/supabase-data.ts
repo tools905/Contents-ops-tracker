@@ -71,7 +71,13 @@ export type AccessState = {
   profileId?: string;
   email: string;
   fullName: string;
-  status: 'preconfigured' | 'pending' | 'active' | 'paused' | 'rejected';
+  status:
+    | 'preconfigured'
+    | 'pending'
+    | 'active'
+    | 'paused'
+    | 'rejected'
+    | 'deleted';
   isActive: boolean;
 };
 

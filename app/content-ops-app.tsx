@@ -665,6 +665,27 @@ export default function ContentOpsApp({
     }, `${person.name} was removed from the tracker.`);
   };
 
+  const deleteProfileFromList = async (person: Person) => {
+    if (demoMode) {
+      setPeople((all) =>
+        all.map((entry) =>
+          entry.id === person.id
+            ? { ...entry, isActive: false, accessStatus: 'deleted', roles: [] }
+            : entry,
+        ),
+      );
+      return showNotice(
+        `${person.name} was deleted from the list in the demo.`,
+      );
+    }
+    return mutateLive(async (supabase) => {
+      const { error } = await supabase.rpc('delete_profile_from_list', {
+        p_profile_id: person.id,
+      });
+      if (error) throw error;
+    }, `${person.name} was deleted from the list.`);
+  };
+
   const toggleAkhilOwner = async (person: Person, enabled: boolean) => {
     const isAkhil = person.email.toLowerCase() === 'akhil@buildablelabs.com';
     if (!isAkhil || !isPrimaryAccessOwner)
@@ -1893,6 +1914,7 @@ export default function ContentOpsApp({
               onInvitePerson={(person) => setInviteTarget(person)}
               onManage={manageAccess}
               onRemovePerson={removeProfile}
+              onDeletePerson={deleteProfileFromList}
               onApprove={approveAccess}
               onReject={rejectAccess}
               onToggleAkhilOwner={toggleAkhilOwner}
@@ -3343,6 +3365,12 @@ function ArchiveSheet({
   );
 }
 
+// People deleted from the list stay on past cards but are no longer offered
+// as new assignees, unless they are already selected.
+function isListed(person: Person) {
+  return person.accessStatus !== 'deleted';
+}
+
 function RaciPeople({ people }: { people: Person[] }) {
   return people.length ? (
     <div className="flex min-w-40 flex-wrap gap-1.5">
@@ -4281,6 +4309,7 @@ function People({
   onInvitePerson,
   onManage,
   onRemovePerson,
+  onDeletePerson,
   onApprove,
   onReject,
   onToggleAkhilOwner,
@@ -4295,12 +4324,14 @@ function People({
   onInvitePerson: (person: Person) => void;
   onManage: (person: Person, active: boolean, roles: AppRole[]) => void;
   onRemovePerson: (person: Person) => void;
+  onDeletePerson: (person: Person) => void;
   onApprove: (person: Person) => void;
   onReject: (person: Person) => void;
   onToggleAkhilOwner: (person: Person, enabled: boolean) => void;
 }) {
   const [selectedPersonId, setSelectedPersonId] = useState<string>();
   const [removeTarget, setRemoveTarget] = useState<Person>();
+  const [deleteTarget, setDeleteTarget] = useState<Person>();
   const selectedPerson = people.find(
     (person) => person.id === selectedPersonId,
   );
@@ -4311,7 +4342,8 @@ function People({
     (person) => person.accessStatus === 'rejected',
   );
   const teamPeople = people.filter(
-    (person) => person.accessStatus !== 'rejected',
+    (person) =>
+      person.accessStatus !== 'rejected' && person.accessStatus !== 'deleted',
   );
   return (
     <>
@@ -4406,7 +4438,8 @@ function People({
             <CardDescription>
               Rejected by mistake? Restore access to put the person back on the
               team. They need at least one responsibility, and Admin access
-              always requires Aditi.
+              always requires Aditi. Delete removes an entry from this list for
+              good; past cards and history keep the name.
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -4456,6 +4489,14 @@ function People({
                       onClick={() => onApprove(person)}
                     >
                       Restore access
+                    </Button>
+                    <Button
+                      variant="destructive"
+                      disabled={busy || (needsOwner && !isPrimaryAccessOwner)}
+                      aria-label={`Delete ${person.name} from the list`}
+                      onClick={() => setDeleteTarget(person)}
+                    >
+                      Delete
                     </Button>
                   </div>
                 </div>
@@ -4583,8 +4624,8 @@ function People({
           <DialogHeader>
             <DialogTitle>Remove this person from the tracker?</DialogTitle>
             <DialogDescription>
-              {removeTarget?.name} will be removed from the team list and
-              will not be able to use the app. Their past content assignments,
+              {removeTarget?.name} will be removed from the team list and will
+              not be able to use the app. Their past content assignments,
               comments and history stay in the tracker. You can restore them
               later from Removed and rejected people.
             </DialogDescription>
@@ -4606,6 +4647,41 @@ function People({
               }}
             >
               Remove from tracker
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+      <Dialog
+        open={Boolean(deleteTarget)}
+        onOpenChange={(open) => !open && setDeleteTarget(undefined)}
+      >
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>Delete this person from the list?</DialogTitle>
+            <DialogDescription>
+              {deleteTarget?.name} will disappear from People &amp; Access and
+              can no longer be restored from here. Their name stays on past
+              cards, comments and history. If they are still a default owner in
+              Settings, replace them there first.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button
+              variant="outline"
+              onClick={() => setDeleteTarget(undefined)}
+            >
+              Cancel
+            </Button>
+            <Button
+              variant="destructive"
+              disabled={busy}
+              onClick={() => {
+                if (!deleteTarget) return;
+                onDeletePerson(deleteTarget);
+                setDeleteTarget(undefined);
+              }}
+            >
+              Delete from list
             </Button>
           </DialogFooter>
         </DialogContent>
@@ -4845,6 +4921,7 @@ function accessLabel(person: Person) {
   if (!person.hasLogin) return 'Not invited';
   if (person.accessStatus === 'pending') return 'Awaiting approval';
   if (person.accessStatus === 'rejected') return 'Rejected';
+  if (person.accessStatus === 'deleted') return 'Deleted';
   if (person.accessStatus === 'paused' || person.isActive === false)
     return 'Paused';
   return 'Active';
@@ -5782,34 +5859,40 @@ function RaciEditor({
               {description}
             </p>
             <div className="space-y-2">
-              {people.map((person) => (
-                <label
-                  key={person.id}
-                  className="flex cursor-pointer items-center gap-2 text-sm"
-                >
-                  <Checkbox
-                    checked={values[role].some(
-                      (entry) => entry.id === person.id,
-                    )}
-                    onCheckedChange={(checked) =>
-                      setValues((current) => ({
-                        ...current,
-                        [role]: checked
-                          ? [
-                              ...current[role].filter(
+              {people
+                .filter(
+                  (person) =>
+                    isListed(person) ||
+                    values[role].some((entry) => entry.id === person.id),
+                )
+                .map((person) => (
+                  <label
+                    key={person.id}
+                    className="flex cursor-pointer items-center gap-2 text-sm"
+                  >
+                    <Checkbox
+                      checked={values[role].some(
+                        (entry) => entry.id === person.id,
+                      )}
+                      onCheckedChange={(checked) =>
+                        setValues((current) => ({
+                          ...current,
+                          [role]: checked
+                            ? [
+                                ...current[role].filter(
+                                  (entry) => entry.id !== person.id,
+                                ),
+                                person,
+                              ]
+                            : current[role].filter(
                                 (entry) => entry.id !== person.id,
                               ),
-                              person,
-                            ]
-                          : current[role].filter(
-                              (entry) => entry.id !== person.id,
-                            ),
-                      }))
-                    }
-                  />
-                  {person.name}
-                </label>
-              ))}
+                        }))
+                      }
+                    />
+                    {person.name}
+                  </label>
+                ))}
             </div>
           </div>
         ))}
@@ -6017,11 +6100,15 @@ function CadenceEditor({
               setDraft({ ...draft, ownerId: event.target.value })
             }
           >
-            {people.map((person) => (
-              <NativeSelectOption key={person.id} value={person.id}>
-                {person.name}
-              </NativeSelectOption>
-            ))}
+            {people
+              .filter(
+                (person) => isListed(person) || person.id === draft.ownerId,
+              )
+              .map((person) => (
+                <NativeSelectOption key={person.id} value={person.id}>
+                  {person.name}
+                </NativeSelectOption>
+              ))}
           </NativeSelect>
         </div>
         <div>
@@ -6073,30 +6160,35 @@ function CadenceEditor({
       <div>
         <Label className="mb-2">Participants</Label>
         <div className="grid gap-2 sm:grid-cols-2">
-          {people.map((person) => (
-            <label
-              key={person.id}
-              className="flex cursor-pointer items-center gap-2 rounded-lg border p-2.5 text-sm"
-            >
-              <Checkbox
-                checked={draft.participantIds.includes(person.id)}
-                onCheckedChange={(checked) =>
-                  setDraft({
-                    ...draft,
-                    participantIds: checked
-                      ? [
-                          ...draft.participantIds.filter(
-                            (id) => id !== person.id,
-                          ),
-                          person.id,
-                        ]
-                      : draft.participantIds.filter((id) => id !== person.id),
-                  })
-                }
-              />
-              {person.name}
-            </label>
-          ))}
+          {people
+            .filter(
+              (person) =>
+                isListed(person) || draft.participantIds.includes(person.id),
+            )
+            .map((person) => (
+              <label
+                key={person.id}
+                className="flex cursor-pointer items-center gap-2 rounded-lg border p-2.5 text-sm"
+              >
+                <Checkbox
+                  checked={draft.participantIds.includes(person.id)}
+                  onCheckedChange={(checked) =>
+                    setDraft({
+                      ...draft,
+                      participantIds: checked
+                        ? [
+                            ...draft.participantIds.filter(
+                              (id) => id !== person.id,
+                            ),
+                            person.id,
+                          ]
+                        : draft.participantIds.filter((id) => id !== person.id),
+                    })
+                  }
+                />
+                {person.name}
+              </label>
+            ))}
         </div>
       </div>
       <label
@@ -6572,24 +6664,29 @@ function CreateDialog({
               transition.
             </p>
             <div className="grid gap-2 sm:grid-cols-2">
-              {people.map((person) => (
-                <label
-                  key={person.id}
-                  className="flex cursor-pointer items-center gap-2 rounded-lg border p-2.5 text-sm"
-                >
-                  <Checkbox
-                    checked={accountableIds.includes(person.id)}
-                    onCheckedChange={(checked) =>
-                      setAccountableIds(
-                        checked
-                          ? [...accountableIds, person.id]
-                          : accountableIds.filter((id) => id !== person.id),
-                      )
-                    }
-                  />
-                  {person.name}
-                </label>
-              ))}
+              {people
+                .filter(
+                  (person) =>
+                    isListed(person) || accountableIds.includes(person.id),
+                )
+                .map((person) => (
+                  <label
+                    key={person.id}
+                    className="flex cursor-pointer items-center gap-2 rounded-lg border p-2.5 text-sm"
+                  >
+                    <Checkbox
+                      checked={accountableIds.includes(person.id)}
+                      onCheckedChange={(checked) =>
+                        setAccountableIds(
+                          checked
+                            ? [...accountableIds, person.id]
+                            : accountableIds.filter((id) => id !== person.id),
+                        )
+                      }
+                    />
+                    {person.name}
+                  </label>
+                ))}
             </div>
           </div>
           <DialogFooter className="mx-0 mb-0">

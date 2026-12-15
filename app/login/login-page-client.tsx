@@ -179,10 +179,9 @@ export default function LoginPageClient({
             }}
             onReset={async (email) => {
               const redirectTo = `${window.location.origin}/login?auth_action=recovery`;
-              const { error } = await client.auth.resetPasswordForEmail(
-                email,
-                { redirectTo },
-              );
+              const { error } = await client.auth.resetPasswordForEmail(email, {
+                redirectTo,
+              });
               if (error) throw error;
             }}
           />
@@ -399,7 +398,7 @@ function AccessStatusCard({
   access: AccessState;
   onSignOut: () => void;
 }) {
-  const rejected = access.status === 'rejected';
+  const rejected = access.status === 'rejected' || access.status === 'deleted';
   const paused = access.status === 'paused';
   return (
     <AuthShell>

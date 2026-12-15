@@ -75,7 +75,13 @@ export type Person = {
   isActive?: boolean;
   hasLogin?: boolean;
   responsibility?: string;
-  accessStatus?: 'preconfigured' | 'pending' | 'active' | 'paused' | 'rejected';
+  accessStatus?:
+    | 'preconfigured'
+    | 'pending'
+    | 'active'
+    | 'paused'
+    | 'rejected'
+    | 'deleted';
   phone?: string;
 };
 export type RaciAssignment = {

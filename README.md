@@ -27,7 +27,8 @@ Demo edits are held in memory and reset on reload. Live persistence, email deliv
 - **Production URL:** https://contents-ops-tracker.vercel.app (Vercel, deployed automatically from `main`).
 - The older `aafm-content-ops-tracker.akhil208997.chatgpt.site` build is retired. It predates the archive and access-removal changes but still points at the live database, so the team should not use it.
 - Live database: Supabase project "Content Tracker".
-- Not yet live (as of December 2026): Resend email secrets and scheduled `send-notifications` runs are not configured, so email notifications and reminders are not sent.
+- Access is invitation-only. There is no self-service sign-up or request-access form; Owners/Admins invite people from **People & access**.
+- Reminder and notification emails are intentionally not used. Reminders and checkpoints appear inside the app (Today, Pipeline, Calendar) only. The `send-notifications` Edge Function is not scheduled and has no email key. Email is used only for invitations and password resets, sent by Supabase Auth.
 
 ## Current modes
 
@@ -41,7 +42,7 @@ Demo edits are held in memory and reset on reload. Live persistence, email deliv
 3. Add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY` (or `SUPABASE_URL` and `SUPABASE_PUBLISHABLE_KEY`) to the hosting environment, for example Vercel Project Settings → Environment Variables.
 4. Invite `aditi@buildablelabs.com` in Supabase Auth. Her profile is automatically activated as the single protected Owner account.
 5. Sign in as Aditi. The Owner can invite and activate teammates from **People & access**; Admin invitations remain pending until the Owner assigns access. Only Aditi can change existing roles. Content, stage-level discussion and interdepartment requests are protected with role-aware RLS.
-6. Deploy the `invite-user` and `send-notifications` Edge Functions. Add `RESEND_API_KEY` as an Edge Function secret. The default sender is `AAFM Content Ops <notifications@updates.buildablelabs.com>`; override it with `RESEND_FROM_EMAIL` only if needed. Schedule an authenticated invocation of `send-notifications` with Supabase Cron (for example, every 15 minutes). Keep all service credentials in Supabase, never in browser code.
+6. Deploy the `invite-user` Edge Function. (`send-notifications` exists for optional reminder emails, but AAFM has chosen not to use email reminders, so it is not scheduled.) Keep all service credentials in Supabase, never in browser code.
 7. Configure Supabase Auth custom SMTP with the Resend SMTP credentials for the verified `updates.buildablelabs.com` domain. Disable public sign-ups so only Owner/Admin invitations can create logins.
 
 ## Run locally and deploy on Vercel

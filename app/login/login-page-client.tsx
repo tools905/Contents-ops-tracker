@@ -9,13 +9,7 @@ import {
   type SyntheticEvent,
 } from 'react';
 import type { User } from '@supabase/supabase-js';
-import {
-  CheckCircle2,
-  Clock3,
-  KeyRound,
-  LogOut,
-  ShieldCheck,
-} from 'lucide-react';
+import { Clock3, KeyRound, LogOut } from 'lucide-react';
 
 import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { Button } from '@/components/ui/button';
@@ -28,11 +22,10 @@ import {
 } from '@/components/ui/card';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
-import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { loadAccessState, type AccessState } from '@/lib/supabase-data';
 import { makeSupabaseClient, type SupabaseConfig } from '@/lib/supabase-client';
 
-type Screen = 'auth' | 'password' | 'submitted' | 'access';
+type Screen = 'auth' | 'password' | 'access';
 
 export default function LoginPageClient({
   supabaseConfig,
@@ -152,29 +145,6 @@ export default function LoginPageClient({
       />
     );
 
-  if (screen === 'submitted')
-    return (
-      <AuthShell>
-        <Card className="bg-card shadow-xl">
-          <CardHeader>
-            <CheckCircle2 className="mb-2 size-8 text-[var(--success-foreground)]" />
-            <CardTitle className="font-display text-2xl">
-              Request received
-            </CardTitle>
-            <CardDescription>
-              Confirm your email if a confirmation message arrives. Your account
-              will stay locked until an authorised person approves it.
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            <Button className="w-full" onClick={() => setScreen('auth')}>
-              Back to sign in
-            </Button>
-          </CardContent>
-        </Card>
-      </AuthShell>
-    );
-
   if (screen === 'access' && access)
     return (
       <AccessStatusCard
@@ -191,61 +161,35 @@ export default function LoginPageClient({
             Content Operations
           </CardTitle>
           <CardDescription>
-            Use your own work email and password. A ChatGPT account is not
-            required.
+            Sign in with your work email and password. Access is by invitation
+            only; ask an Owner or Admin if you need an account.
           </CardDescription>
         </CardHeader>
         <CardContent>
-          <Tabs defaultValue="signin">
-            <TabsList className="mb-5 grid w-full grid-cols-2">
-              <TabsTrigger value="signin">Sign in</TabsTrigger>
-              <TabsTrigger value="request">Request access</TabsTrigger>
-            </TabsList>
-            <TabsContent value="signin">
-              <SignInForm
-                message={message}
-                setMessage={setMessage}
-                onSignIn={async (email, password) => {
-                  const { data, error } = await client.auth.signInWithPassword({
-                    email,
-                    password,
-                  });
-                  if (error) throw error;
-                  if (data.user) await resolveSignedInUser(data.user);
-                }}
-                onReset={async (email) => {
-                  const redirectTo = `${window.location.origin}/login?auth_action=recovery`;
-                  const { error } = await client.auth.resetPasswordForEmail(
-                    email,
-                    { redirectTo },
-                  );
-                  if (error) throw error;
-                }}
-              />
-            </TabsContent>
-            <TabsContent value="request">
-              <RegistrationForm
-                message={message}
-                setMessage={setMessage}
-                onRegister={async (fullName, email, password) => {
-                  const { error } = await client.auth.signUp({
-                    email,
-                    password,
-                    options: {
-                      data: { full_name: fullName },
-                      emailRedirectTo: `${window.location.origin}/login?auth_action=confirm`,
-                    },
-                  });
-                  if (error) throw error;
-                  setScreen('submitted');
-                }}
-              />
-            </TabsContent>
-          </Tabs>
+          <SignInForm
+            message={message}
+            setMessage={setMessage}
+            onSignIn={async (email, password) => {
+              const { data, error } = await client.auth.signInWithPassword({
+                email,
+                password,
+              });
+              if (error) throw error;
+              if (data.user) await resolveSignedInUser(data.user);
+            }}
+            onReset={async (email) => {
+              const redirectTo = `${window.location.origin}/login?auth_action=recovery`;
+              const { error } = await client.auth.resetPasswordForEmail(
+                email,
+                { redirectTo },
+              );
+              if (error) throw error;
+            }}
+          />
         </CardContent>
       </Card>
       <p className="mt-4 text-center text-xs text-muted-foreground">
-        Approval-controlled access · Asia/Kolkata
+        Invitation-only access · Asia/Kolkata
       </p>
     </AuthShell>
   );
@@ -361,118 +305,6 @@ function SignInForm({
         onClick={() => void reset()}
       >
         Forgot password?
-      </Button>
-    </form>
-  );
-}
-
-function RegistrationForm({
-  message,
-  setMessage,
-  onRegister,
-}: {
-  message: string;
-  setMessage: (value: string) => void;
-  onRegister: (name: string, email: string, password: string) => Promise<void>;
-}) {
-  const [name, setName] = useState('');
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
-  const [busy, setBusy] = useState(false);
-
-  const submit = async (event: SyntheticEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    setMessage('');
-    if (password.length < 10) {
-      setMessage('Use at least 10 characters for your password.');
-      return;
-    }
-    if (password !== confirm) {
-      setMessage('The passwords do not match.');
-      return;
-    }
-    setBusy(true);
-    try {
-      await onRegister(name.trim(), email.trim().toLowerCase(), password);
-    } catch (error) {
-      setMessage(
-        error instanceof Error
-          ? error.message
-          : 'Registration could not be completed.',
-      );
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <form onSubmit={submit} className="space-y-4">
-      <Alert className="bg-muted/45">
-        <ShieldCheck />
-        <AlertTitle>Approval is required</AlertTitle>
-        <AlertDescription>
-          Register with your real name and work email. Your saved team role is
-          activated only after an authorised person approves you.
-        </AlertDescription>
-      </Alert>
-      <div>
-        <Label htmlFor="request-name" className="mb-1.5">
-          Full name
-        </Label>
-        <Input
-          id="request-name"
-          autoComplete="name"
-          value={name}
-          onChange={(event) => setName(event.target.value)}
-          placeholder="For example, Priya"
-          required
-        />
-      </div>
-      <div>
-        <Label htmlFor="request-email" className="mb-1.5">
-          Work email
-        </Label>
-        <Input
-          id="request-email"
-          type="email"
-          autoComplete="email"
-          value={email}
-          onChange={(event) => setEmail(event.target.value)}
-          required
-        />
-      </div>
-      <div>
-        <Label htmlFor="request-password" className="mb-1.5">
-          Create password
-        </Label>
-        <Input
-          id="request-password"
-          type="password"
-          autoComplete="new-password"
-          minLength={10}
-          value={password}
-          onChange={(event) => setPassword(event.target.value)}
-          required
-        />
-      </div>
-      <div>
-        <Label htmlFor="request-confirm" className="mb-1.5">
-          Confirm password
-        </Label>
-        <Input
-          id="request-confirm"
-          type="password"
-          autoComplete="new-password"
-          minLength={10}
-          value={confirm}
-          onChange={(event) => setConfirm(event.target.value)}
-          required
-        />
-      </div>
-      <StatusMessage message={message} />
-      <Button type="submit" className="w-full" disabled={busy}>
-        {busy ? 'Sending request…' : 'Request access'}
       </Button>
     </form>
   );

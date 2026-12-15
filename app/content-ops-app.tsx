@@ -4895,7 +4895,7 @@ function Settings({
     },
     {
       name: 'Resend',
-      use: 'Invitation and notification delivery',
+      use: 'Invitation and password-reset email only (no reminder emails)',
       status: 'Awaiting API key',
     },
   ];

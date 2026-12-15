@@ -22,6 +22,13 @@ The dashboard tracks the 60% Knowledge / 20% Promotional / 20% AAFM India Inside
 
 Demo edits are held in memory and reset on reload. Live persistence, email delivery and scheduled reminder processing require the Supabase setup below; they are not activated just by publishing this code.
 
+## Production
+
+- **Production URL:** https://contents-ops-tracker.vercel.app (Vercel, deployed automatically from `main`).
+- The older `aafm-content-ops-tracker.akhil208997.chatgpt.site` build is retired. It predates the archive and access-removal changes but still points at the live database, so the team should not use it.
+- Live database: Supabase project "Content Tracker".
+- Not yet live (as of December 2026): Resend email secrets and scheduled `send-notifications` runs are not configured, so email notifications and reminders are not sent.
+
 ## Current modes
 
 - Without Supabase environment values, the app opens a fully interactive demonstration workspace with role presets, realistic AAFM India content and department requests. Demonstration changes reset on reload.

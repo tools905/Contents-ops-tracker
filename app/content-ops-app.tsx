@@ -468,9 +468,7 @@ export default function ContentOpsApp({
       showNotice(success);
       return true;
     } catch (error) {
-      showNotice(
-        error instanceof Error ? error.message : 'Something went wrong',
-      );
+      showNotice(errorMessage(error));
       return false;
     } finally {
       setBusy(false);
@@ -2075,7 +2073,21 @@ async function edgeFunctionError(error: unknown) {
       .catch(() => undefined);
     if (typeof body?.error === 'string') return body.error as string;
   }
-  return error instanceof Error ? error.message : 'Something went wrong';
+  return errorMessage(error);
+}
+// Supabase errors are plain objects, not Error instances, so read their message
+// directly instead of hiding the database's explanation.
+function errorMessage(error: unknown) {
+  if (error instanceof Error) return error.message;
+  if (
+    typeof error === 'object' &&
+    error !== null &&
+    'message' in error &&
+    typeof error.message === 'string' &&
+    error.message
+  )
+    return error.message;
+  return 'Something went wrong';
 }
 function hasAnyRole(roles: AppRole[], expected: AppRole[]) {
   return expected.some((role) => roles.includes(role));

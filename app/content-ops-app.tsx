@@ -3383,21 +3383,49 @@ function isListed(person: Person) {
   return person.accessStatus !== 'deleted';
 }
 
-function RaciPeople({ people }: { people: Person[] }) {
-  return people.length ? (
-    <div className="flex min-w-40 flex-wrap gap-1.5">
-      {people.map((person) => (
-        <Badge
-          key={person.id}
-          variant="outline"
-          className="bg-card font-normal"
-        >
-          {person.name}
+const RACI_TERMS: Array<[keyof RaciAssignment, string]> = [
+  ['responsible', 'Responsible'],
+  ['accountable', 'Accountable'],
+  ['consulted', 'Consulted'],
+  ['informed', 'Informed'],
+];
+
+// Each person once per stage, with every part they play written in full,
+// e.g. "Chahal: Responsible, Accountable".
+function raciByPerson(assignment: RaciAssignment) {
+  const rows = new Map<string, { person: Person; terms: string[] }>();
+  for (const [key, term] of RACI_TERMS)
+    for (const person of assignment[key]) {
+      const row = rows.get(person.id) ?? { person, terms: [] };
+      row.terms.push(term);
+      rows.set(person.id, row);
+    }
+  return [...rows.values()];
+}
+
+function missingRaci(assignment: RaciAssignment) {
+  return RACI_TERMS.slice(0, 2)
+    .filter(([key]) => !assignment[key].length)
+    .map(([, term]) => term);
+}
+
+function RaciPeople({ assignment }: { assignment: RaciAssignment }) {
+  return (
+    <div className="flex min-w-56 flex-col gap-1.5">
+      {raciByPerson(assignment).map(({ person, terms }) => (
+        <p key={person.id} className="text-sm">
+          <span className="font-medium text-card-foreground">
+            {person.name}
+          </span>
+          <span className="text-muted-foreground">: {terms.join(', ')}</span>
+        </p>
+      ))}
+      {missingRaci(assignment).map((term) => (
+        <Badge key={term} variant="destructive" className="w-fit">
+          No one {term}
         </Badge>
       ))}
     </div>
-  ) : (
-    <Badge variant="destructive">Unassigned</Badge>
   );
 }
 
@@ -5017,10 +5045,7 @@ function Settings({
               <TableHeader>
                 <TableRow>
                   <TableHead>Stage</TableHead>
-                  <TableHead>Responsible</TableHead>
-                  <TableHead>Accountable</TableHead>
-                  <TableHead>Consulted</TableHead>
-                  <TableHead>Informed</TableHead>
+                  <TableHead>People</TableHead>
                   {canManageRaci && (
                     <TableHead className="text-right">Action</TableHead>
                   )}
@@ -5031,16 +5056,7 @@ function Settings({
                   <TableRow key={stage}>
                     <TableCell className="font-semibold">{stage}</TableCell>
                     <TableCell>
-                      <RaciPeople people={raci[stage].responsible} />
-                    </TableCell>
-                    <TableCell>
-                      <RaciPeople people={raci[stage].accountable} />
-                    </TableCell>
-                    <TableCell>
-                      <RaciPeople people={raci[stage].consulted} />
-                    </TableCell>
-                    <TableCell>
-                      <RaciPeople people={raci[stage].informed} />
+                      <RaciPeople assignment={raci[stage]} />
                     </TableCell>
                     {canManageRaci && (
                       <TableCell className="text-right">
@@ -5433,12 +5449,7 @@ function ItemDetail({
                   })}
                 </div>
               </div>
-              <div className="grid gap-4 sm:grid-cols-2">
-                <InfoBlock label="Responsible" people={item.responsible} />
-                <InfoBlock label="Accountable" people={item.accountable} />
-                <InfoBlock label="Consulted" people={item.consulted} />
-                <InfoBlock label="Informed" people={item.informed} />
-              </div>
+              <OwnershipBlock assignment={item} />
               {['Script', 'Production'].includes(item.stage) && (
                 <Alert className="border-[#dfa126]/40 bg-[var(--warning-subtle)] text-[var(--warning-foreground)]">
                   <ShieldCheck />
@@ -5762,22 +5773,29 @@ function ItemDetail({
     </Sheet>
   );
 }
-function InfoBlock({ label, people }: { label: string; people: Person[] }) {
+function OwnershipBlock({ assignment }: { assignment: RaciAssignment }) {
   return (
     <div className="rounded-xl bg-background p-4">
       <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-        {label}
+        Ownership
       </p>
       <div className="mt-3 space-y-2">
-        {people.map((person) => (
+        {raciByPerson(assignment).map(({ person, terms }) => (
           <div key={person.id} className="flex items-center gap-2">
             <Avatar person={person} />
-            <span className="text-sm font-medium">{person.name}</span>
+            <span className="text-sm">
+              <span className="font-medium">{person.name}</span>
+              <span className="text-muted-foreground">
+                : {terms.join(', ')}
+              </span>
+            </span>
           </div>
         ))}
-        {!people.length && (
-          <p className="text-sm text-muted-foreground">Unassigned</p>
-        )}
+        {missingRaci(assignment).map((term) => (
+          <p key={term} className="text-sm text-muted-foreground">
+            No one {term} yet
+          </p>
+        ))}
       </div>
     </div>
   );
@@ -5833,26 +5851,18 @@ function RaciEditor({
 }) {
   const [values, setValues] = useState(assignment);
   const roles: Array<[keyof RaciAssignment, string, string]> = [
-    [
-      'responsible',
-      'R · Responsible',
-      'Does the work and submits the handoff.',
-    ],
+    ['responsible', 'Responsible', 'Does the work and submits the handoff.'],
     [
       'accountable',
-      'A · Accountable',
+      'Accountable',
       'Owns the decision and approves the handoff.',
     ],
     [
       'consulted',
-      'C · Consulted',
+      'Consulted',
       'Gives subject-matter input before the decision.',
     ],
-    [
-      'informed',
-      'I · Informed',
-      'Receives updates without approval authority.',
-    ],
+    ['informed', 'Informed', 'Receives updates without approval authority.'],
   ];
   return (
     <form

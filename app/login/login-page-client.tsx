@@ -422,7 +422,7 @@ function AccessStatusCard({
               ? 'Contact Aditi if you believe this should be reviewed again.'
               : paused
                 ? 'An Owner has paused this account. Contact Aditi if you need access restored.'
-                : 'Your login is secure, but the tracker stays locked until your pre-set team responsibilities are approved. Priya’s Admin access must be approved once by Aditi.'}
+                : 'Your login is secure, but the tracker stays locked until your pre-set team responsibilities are approved. Admin access must be approved once by Aditi.'}
           </p>
           <Button variant="outline" className="w-full" onClick={onSignOut}>
             <LogOut /> Sign out

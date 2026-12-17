@@ -31,7 +31,7 @@ export const demoPeople: Person[] = [
   },
   {
     id: 'p3',
-    name: 'Chhahal',
+    name: 'Chahal',
     email: 'chhahal@aafmindia.test',
     initials: 'CH',
     roles: ['Content Producer', 'Monitoring'],
@@ -248,7 +248,7 @@ const demoItemsBeforeRaci: ContentItemBeforeRaci[] = [
     history: [
       {
         action: 'Topic set received from admissions',
-        actor: 'Chhahal',
+        actor: 'Chahal',
         at: 'Today · 10:15 AM',
       },
     ],
@@ -321,7 +321,7 @@ const demoItemsBeforeRaci: ContentItemBeforeRaci[] = [
     platform: 'Instagram',
     pillar: 'AAFM India Insider',
     workflowRoute: 'Full production',
-    workflowStep: 'Priya final approval',
+    workflowStep: 'Chahal final approval',
     stage: 'Production',
     status: 'Pending approval',
     dueAt: '2026-09-12T17:30:00+05:30',
@@ -406,7 +406,7 @@ const demoItemsBeforeRaci: ContentItemBeforeRaci[] = [
     history: [
       {
         action: 'Scheduled and submitted for publish approval',
-        actor: 'Chhahal',
+        actor: 'Chahal',
         at: 'Today · 6:45 PM',
       },
     ],
@@ -437,7 +437,7 @@ const demoItemsBeforeRaci: ContentItemBeforeRaci[] = [
         url: 'https://instagram.com/aafm.india/',
       },
     ],
-    history: [{ action: 'Published', actor: 'Chhahal', at: 'Today · 9:12 AM' }],
+    history: [{ action: 'Published', actor: 'Chahal', at: 'Today · 9:12 AM' }],
     comments: [],
     metrics: [],
   },
@@ -466,7 +466,7 @@ const demoItemsBeforeRaci: ContentItemBeforeRaci[] = [
       },
     ],
     history: [
-      { action: 'Published', actor: 'Chhahal', at: 'Yesterday · 8:45 AM' },
+      { action: 'Published', actor: 'Chahal', at: 'Yesterday · 8:45 AM' },
     ],
     comments: [],
     metrics: [

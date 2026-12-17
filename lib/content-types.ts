@@ -33,7 +33,7 @@ export const STAGE_STEPS: Record<Stage, readonly string[]> = {
     'Ad hoc publish check',
     'Edit or design',
     'Harshit quality check',
-    'Priya final approval',
+    'Chahal final approval',
   ],
   Upload: ['Platform scheduling', 'Publishing'],
   'Post-Upload': [

@@ -132,10 +132,17 @@ import {
   defaultRaci,
 } from '@/lib/demo-data';
 import {
+  LINK_REQUIRED_STEPS,
   PIPELINE,
   PLATFORM_CONTENT_TYPES,
   STAGE_STEPS,
+  contentTypeLabel,
+  formatLabel,
+  itemTargets,
+  missingPostLinks,
   nextRouteStage,
+  platformLabel,
+  publishedPostLink,
   type AppRole,
   type CalendarImportBatch,
   type CadenceFrequency,
@@ -147,6 +154,7 @@ import {
   type MetricEntry,
   type OperatingCadence,
   type Person,
+  type PlatformTarget,
   type RaciAssignment,
   type Stage,
   type WorkflowRoute,
@@ -476,6 +484,9 @@ export default function ContentOpsApp({
   };
 
   const submitStage = async (item: ContentItem) => {
+    const missing = missingPostLinks(item);
+    if (item.stage === 'Post-Upload' && missing.length)
+      return showNotice(`Add the post link first: ${missing.join(', ')}`);
     if (!demoMode)
       return mutateLive(async (supabase) => {
         const { error } = await supabase.rpc('submit_current_stage', {
@@ -856,6 +867,9 @@ export default function ContentOpsApp({
 
   const setWorkflowStep = async (item: ContentItem, step: string) => {
     if (!STAGE_STEPS[item.stage].includes(step)) return;
+    const missing = missingPostLinks(item);
+    if (LINK_REQUIRED_STEPS.includes(step) && missing.length)
+      return showNotice(`Add the post link first: ${missing.join(', ')}`);
     if (!demoMode)
       return mutateLive(async (supabase) => {
         const { error } = await supabase.rpc('update_workflow_step', {
@@ -883,6 +897,45 @@ export default function ContentOpsApp({
       ),
     );
     showNotice(`Checkpoint moved to ${step}.`);
+  };
+
+  const savePostLink = async (
+    item: ContentItem,
+    platform: string,
+    url: string,
+  ) => {
+    if (!demoMode)
+      return mutateLive(async (supabase) => {
+        const { error } = await supabase.rpc('save_post_link', {
+          p_item_id: item.id,
+          p_platform: platform,
+          p_url: url,
+        });
+        if (error) throw error;
+      }, `${platform} post link saved.`);
+    setItems((all) =>
+      all.map((row) =>
+        row.id === item.id
+          ? {
+              ...row,
+              links: [
+                ...row.links.filter(
+                  (link) =>
+                    link.kind !== 'published_post' ||
+                    link.platform !== platform,
+                ),
+                {
+                  label: `${platform} post`,
+                  kind: 'published_post',
+                  url,
+                  platform,
+                },
+              ],
+            }
+          : row,
+      ),
+    );
+    showNotice(`${platform} post link saved.`);
   };
 
   const secondLensReview = async (
@@ -1031,6 +1084,7 @@ export default function ContentOpsApp({
     title: string;
     contentType: string;
     platform: string;
+    platformTargets?: PlatformTarget[];
     pillar: ContentPillar;
     dueAt: string;
     workflowRoute: WorkflowRoute;
@@ -1054,6 +1108,11 @@ export default function ContentOpsApp({
                 ? 'design'
                 : 'full',
           p_accountable_ids: draft.accountableIds,
+          p_platform_targets:
+            draft.platformTargets?.map((target) => ({
+              platform: target.platform,
+              content_type: target.contentType,
+            })) ?? null,
         });
         if (error) throw error;
       }, 'Content item created.');
@@ -1079,6 +1138,7 @@ export default function ContentOpsApp({
         title: draft.title,
         contentType: draft.contentType,
         platform: draft.platform,
+        platformTargets: draft.platformTargets,
         pillar: draft.pillar,
         workflowRoute: draft.workflowRoute,
         workflowStep:
@@ -1960,6 +2020,7 @@ export default function ContentOpsApp({
         open={createOpen}
         onOpenChange={setCreateOpen}
         people={people}
+        raci={raciDefaults}
         onCreate={createItem}
       />
       <InviteUserDialog
@@ -1996,6 +2057,7 @@ export default function ContentOpsApp({
         canManageArchive={canManageOperations && !isRolePreview}
         onOpenChange={(open) => !open && setSelectedId(undefined)}
         onStepChange={setWorkflowStep}
+        onSavePostLink={savePostLink}
         onSubmit={submitStage}
         onApprove={approve}
         onRequestChanges={requestChanges}
@@ -3052,7 +3114,7 @@ function ItemTable({
             <TableCell className="min-w-[250px]">
               <p className="font-medium text-card-foreground">{item.title}</p>
               <p className="mt-1 text-xs text-muted-foreground">
-                {item.contentType}
+                {contentTypeLabel(item)}
               </p>
             </TableCell>
             <TableCell>
@@ -3233,7 +3295,7 @@ function Pipeline({
                               {item.title}
                             </p>
                             <p className="mt-1 text-xs text-muted-foreground">
-                              {item.contentType} · {item.platform}
+                              {formatLabel(item)}
                             </p>
                           </button>
                         </div>
@@ -3355,7 +3417,7 @@ function ArchiveSheet({
                     {item.title}
                   </p>
                   <p className="mt-1 text-xs text-muted-foreground">
-                    {item.contentType} · {item.platform} · {item.stage}
+                    {formatLabel(item)} · {item.stage}
                   </p>
                 </div>
                 <Badge variant="secondary" className="shrink-0">
@@ -3625,7 +3687,7 @@ function ContentCalendar({
                                 {item.title}
                               </span>
                               <span className="mt-0.5 block truncate text-[11px] text-muted-foreground">
-                                {item.platform} · {item.stage}
+                                {platformLabel(item)} · {item.stage}
                               </span>
                             </button>
                           ))}
@@ -3686,7 +3748,7 @@ function ContentCalendar({
                     {item.title}
                   </span>
                   <span className="mt-1 block text-sm text-muted-foreground">
-                    {item.platform} · {item.contentType} · {item.stage}
+                    {formatLabel(item)} · {item.stage}
                   </span>
                   <span className="mt-1 block text-xs text-muted-foreground">
                     {item.accountable.length
@@ -4181,7 +4243,7 @@ function MetricsCard({
       <CardHeader>
         <CardTitle>{item.title}</CardTitle>
         <CardDescription>
-          {item.platform} · Posted{' '}
+          {platformLabel(item)} · Posted{' '}
           {item.publishedAt
             ? dueLabel({ ...item, dueAt: item.publishedAt })
             : 'recently'}
@@ -4208,9 +4270,7 @@ function MetricsCard({
             onClick={() =>
               onSave(item, {
                 platform: item.platform,
-                contentUrl: item.links.find(
-                  (link) => link.kind === 'Published post',
-                )?.url,
+                contentUrl: publishedPostLink(item, item.platform),
                 recordedOn: new Date().toISOString().slice(0, 10),
                 reach: 0,
                 impressions: 0,
@@ -5304,6 +5364,7 @@ function ItemDetail({
   canManageArchive,
   onOpenChange,
   onStepChange,
+  onSavePostLink,
   onSubmit,
   onApprove,
   onRequestChanges,
@@ -5320,6 +5381,7 @@ function ItemDetail({
   canManageArchive: boolean;
   onOpenChange: (open: boolean) => void;
   onStepChange: (item: ContentItem, step: string) => void;
+  onSavePostLink: (item: ContentItem, platform: string, url: string) => void;
   onSubmit: (item: ContentItem) => void;
   onApprove: (item: ContentItem) => void;
   onRequestChanges: (item: ContentItem, note: string) => void;
@@ -5344,6 +5406,9 @@ function ItemDetail({
   const [replyingTo, setReplyingTo] = useState<string>();
   const [changeNote, setChangeNote] = useState('');
   if (!item) return null;
+  const otherLinks = item.links.filter(
+    (link) => link.kind !== 'published_post',
+  );
   const archived = item.lifecycle === 'Archived';
   const readOnly =
     archived || (roles.length === 1 && roles[0] === 'Read-only Stakeholder');
@@ -5374,7 +5439,7 @@ function ItemDetail({
             {item.title}
           </SheetTitle>
           <SheetDescription>
-            {item.contentType} · {item.platform} · Due {dueLabel(item)}
+            {formatLabel(item)} · Due {dueLabel(item)}
             {item.sourceLabel ? ` · ${item.sourceLabel}` : ''}
           </SheetDescription>
         </SheetHeader>
@@ -5449,6 +5514,25 @@ function ItemDetail({
                   })}
                 </div>
               </div>
+              {['Upload', 'Post-Upload'].includes(item.stage) && (
+                <PostLinks
+                  key={item.id}
+                  item={item}
+                  busy={busy}
+                  canEdit={
+                    !readOnly &&
+                    (hasAnyRole(roles, ['Owner', 'Admin']) ||
+                      Object.values(item.raci).some((stage) =>
+                        RACI_TERMS.some(([key]) =>
+                          stage[key].some((entry) => entry.id === person.id),
+                        ),
+                      ))
+                  }
+                  onSave={(platform, url) =>
+                    onSavePostLink(item, platform, url)
+                  }
+                />
+              )}
               <OwnershipBlock assignment={item} />
               {['Script', 'Production'].includes(item.stage) && (
                 <Alert className="border-[#dfa126]/40 bg-[var(--warning-subtle)] text-[var(--warning-foreground)]">
@@ -5468,7 +5552,7 @@ function ItemDetail({
                   External files
                 </p>
                 <div className="space-y-2">
-                  {item.links.map((link) => (
+                  {otherLinks.map((link) => (
                     <a
                       key={link.label}
                       href={link.url}
@@ -5483,7 +5567,7 @@ function ItemDetail({
                       <ExternalLink className="size-4" />
                     </a>
                   ))}
-                  {!item.links.length && (
+                  {!otherLinks.length && (
                     <p className="rounded-xl border border-dashed p-4 text-center text-sm text-muted-foreground">
                       No links added yet.
                     </p>
@@ -5773,6 +5857,96 @@ function ItemDetail({
     </Sheet>
   );
 }
+function PostLinks({
+  item,
+  busy,
+  canEdit,
+  onSave,
+}: {
+  item: ContentItem;
+  busy: boolean;
+  canEdit: boolean;
+  onSave: (platform: string, url: string) => void;
+}) {
+  const [drafts, setDrafts] = useState<Record<string, string>>({});
+  const missing = missingPostLinks(item);
+  return (
+    <div>
+      <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
+        Published post links
+      </p>
+      {missing.length > 0 && (
+        <Alert className="mb-3 border-[#dfa126]/40 bg-[var(--warning-subtle)] text-[var(--warning-foreground)]">
+          <Link2 />
+          <AlertTitle>Post link needed: {missing.join(', ')}</AlertTitle>
+          <AlertDescription>
+            Add it once the post is live. The card cannot move to “Live link
+            captured” or close without it.
+          </AlertDescription>
+        </Alert>
+      )}
+      <div className="space-y-2">
+        {itemTargets(item).map(({ platform }) => {
+          const saved = publishedPostLink(item, platform);
+          const draft = drafts[platform] ?? saved ?? '';
+          return (
+            <form
+              key={platform}
+              className="flex flex-wrap items-center gap-2 rounded-xl border p-3"
+              onSubmit={(event) => {
+                event.preventDefault();
+                onSave(platform, draft.trim());
+              }}
+            >
+              <Label htmlFor={`post-link-${platform}`} className="w-24">
+                {platform}
+              </Label>
+              {canEdit ? (
+                <>
+                  <Input
+                    id={`post-link-${platform}`}
+                    type="url"
+                    required
+                    placeholder="https://"
+                    className="min-w-40 flex-1"
+                    value={draft}
+                    onChange={(event) =>
+                      setDrafts({ ...drafts, [platform]: event.target.value })
+                    }
+                  />
+                  <Button
+                    type="submit"
+                    size="sm"
+                    disabled={busy || !draft.trim() || draft.trim() === saved}
+                  >
+                    Save
+                  </Button>
+                </>
+              ) : (
+                !saved && (
+                  <span className="text-sm text-muted-foreground">
+                    Not added yet
+                  </span>
+                )
+              )}
+              {saved && (
+                <a
+                  href={saved}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="inline-flex items-center gap-1 text-sm font-medium underline-offset-4 hover:underline"
+                >
+                  Open post <ExternalLink className="size-3.5" />
+                </a>
+              )}
+            </form>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
 function OwnershipBlock({ assignment }: { assignment: RaciAssignment }) {
   return (
     <div className="rounded-xl bg-background p-4">
@@ -6502,19 +6676,26 @@ function CalendarImportDialog({
   );
 }
 
+const SELECTABLE_PLATFORMS = Object.keys(PLATFORM_CONTENT_TYPES).filter(
+  (platform) => platform !== 'Multi-platform',
+);
+
 function CreateDialog({
   open,
   onOpenChange,
   people,
+  raci,
   onCreate,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   people: Person[];
+  raci: Record<Stage, RaciAssignment>;
   onCreate: (draft: {
     title: string;
     contentType: string;
     platform: string;
+    platformTargets?: PlatformTarget[];
     pillar: ContentPillar;
     dueAt: string;
     workflowRoute: WorkflowRoute;
@@ -6522,28 +6703,50 @@ function CreateDialog({
   }) => void;
 }) {
   const [title, setTitle] = useState('');
-  const [platform, setPlatform] = useState('Instagram');
-  const [contentType, setContentType] = useState(
-    PLATFORM_CONTENT_TYPES.Instagram[0],
-  );
+  const [targets, setTargets] = useState<PlatformTarget[]>([
+    {
+      platform: 'Instagram',
+      contentType: PLATFORM_CONTENT_TYPES.Instagram[0],
+    },
+  ]);
   const [pillar, setPillar] = useState<ContentPillar>('Knowledge');
   const [dueAt, setDueAt] = useState('');
   const [workflowRoute, setWorkflowRoute] =
     useState<WorkflowRoute>('Full production');
-  const recommendedAccountable = people.find(
-    (person) => person.name.toLowerCase() === 'priya',
+  // Until someone changes the ticks, follow the agreed owner of the first stage.
+  const [chosenAccountableIds, setAccountableIds] = useState<string[]>();
+  const firstStage: Stage =
+    workflowRoute === 'Ad hoc fast track' ? 'Production' : 'Idea';
+  const accountableIds =
+    chosenAccountableIds ??
+    raci[firstStage].accountable.map((person) => person.id);
+  const multiPlatform = pillar === 'Promotional';
+  const changeTargets = (next: PlatformTarget[]) => {
+    setTargets(next);
+    setWorkflowRoute(
+      next.some((target) =>
+        ['Reel', 'Short', 'Video'].includes(target.contentType),
+      )
+        ? 'Full production'
+        : 'Design route',
+    );
+  };
+  const setTargetType = (platform: string, contentType: string) =>
+    changeTargets(
+      targets.map((target) =>
+        target.platform === platform ? { platform, contentType } : target,
+      ),
+    );
+  const ready = Boolean(
+    title.trim() && accountableIds.length && targets.length,
   );
-  const [accountableIds, setAccountableIds] = useState<string[]>(
-    recommendedAccountable ? [recommendedAccountable.id] : [],
-  );
-  const availableTypes = PLATFORM_CONTENT_TYPES[platform];
   const submit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (!title.trim() || !accountableIds.length) return;
+    if (!ready) return;
     onCreate({
       title: title.trim(),
-      contentType,
-      platform,
+      ...targets[0],
+      platformTargets: targets.length > 1 ? targets : undefined,
       pillar,
       dueAt,
       workflowRoute,
@@ -6575,69 +6778,154 @@ function CreateDialog({
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
             <div>
-              <Label className="mb-1.5">Content type</Label>
+              <Label htmlFor="create-pillar" className="mb-1.5">
+                Content mix
+              </Label>
               <NativeSelect
-                className="w-full"
-                value={contentType}
-                onChange={(event) => {
-                  const nextType = event.target.value;
-                  setContentType(nextType);
-                  setWorkflowRoute(
-                    ['Reel', 'Short', 'Video'].includes(nextType)
-                      ? 'Full production'
-                      : 'Design route',
-                  );
-                }}
-              >
-                {availableTypes.map((value) => (
-                  <NativeSelectOption key={value}>{value}</NativeSelectOption>
-                ))}
-              </NativeSelect>
-            </div>
-            <div>
-              <Label className="mb-1.5">Platform</Label>
-              <NativeSelect
-                className="w-full"
-                value={platform}
-                onChange={(event) => {
-                  const nextPlatform = event.target.value;
-                  const nextType = PLATFORM_CONTENT_TYPES[nextPlatform][0];
-                  setPlatform(nextPlatform);
-                  setContentType(nextType);
-                  setWorkflowRoute(
-                    ['Reel', 'Short', 'Video'].includes(nextType)
-                      ? 'Full production'
-                      : 'Design route',
-                  );
-                }}
-              >
-                {[
-                  'Instagram',
-                  'YouTube',
-                  'LinkedIn',
-                  'Facebook',
-                  'X',
-                  'Multi-platform',
-                ].map((value) => (
-                  <NativeSelectOption key={value}>{value}</NativeSelectOption>
-                ))}
-              </NativeSelect>
-            </div>
-            <div>
-              <Label className="mb-1.5">Content mix</Label>
-              <NativeSelect
+                id="create-pillar"
                 className="w-full"
                 value={pillar}
-                onChange={(event) =>
-                  setPillar(event.target.value as ContentPillar)
-                }
+                onChange={(event) => {
+                  const next = event.target.value as ContentPillar;
+                  setPillar(next);
+                  if (next !== 'Promotional' && targets.length !== 1)
+                    changeTargets(
+                      targets.length
+                        ? targets.slice(0, 1)
+                        : [{ platform: 'Instagram', contentType: 'Post' }],
+                    );
+                }}
               >
                 <NativeSelectOption>Knowledge</NativeSelectOption>
                 <NativeSelectOption>Promotional</NativeSelectOption>
                 <NativeSelectOption>AAFM India Insider</NativeSelectOption>
               </NativeSelect>
             </div>
+            {!multiPlatform && (
+              <>
+                <div>
+                  <Label htmlFor="create-platform" className="mb-1.5">
+                    Platform
+                  </Label>
+                  <NativeSelect
+                    id="create-platform"
+                    className="w-full"
+                    value={targets[0].platform}
+                    onChange={(event) =>
+                      changeTargets([
+                        {
+                          platform: event.target.value,
+                          contentType:
+                            PLATFORM_CONTENT_TYPES[event.target.value][0],
+                        },
+                      ])
+                    }
+                  >
+                    {SELECTABLE_PLATFORMS.map((value) => (
+                      <NativeSelectOption key={value}>
+                        {value}
+                      </NativeSelectOption>
+                    ))}
+                  </NativeSelect>
+                </div>
+                <div>
+                  <Label htmlFor="create-type" className="mb-1.5">
+                    Content type
+                  </Label>
+                  <NativeSelect
+                    id="create-type"
+                    className="w-full"
+                    value={targets[0].contentType}
+                    onChange={(event) =>
+                      setTargetType(targets[0].platform, event.target.value)
+                    }
+                  >
+                    {PLATFORM_CONTENT_TYPES[targets[0].platform].map(
+                      (value) => (
+                        <NativeSelectOption key={value}>
+                          {value}
+                        </NativeSelectOption>
+                      ),
+                    )}
+                  </NativeSelect>
+                </div>
+              </>
+            )}
           </div>
+          {multiPlatform && (
+            <fieldset>
+              <legend className="text-sm font-medium">Platforms</legend>
+              <p className="mb-2 mt-1 text-xs text-muted-foreground">
+                Tick every platform this post goes to and choose its content
+                type. They are published together from this one card.
+              </p>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {SELECTABLE_PLATFORMS.map((platform) => {
+                  const target = targets.find(
+                    (entry) => entry.platform === platform,
+                  );
+                  return (
+                    <div
+                      key={platform}
+                      className="flex min-h-[62px] items-center justify-between gap-2 rounded-lg border p-2.5 text-sm"
+                    >
+                      <label className="flex cursor-pointer items-center gap-2">
+                        <Checkbox
+                          checked={Boolean(target)}
+                          onCheckedChange={(checked) =>
+                            changeTargets(
+                              checked
+                                ? SELECTABLE_PLATFORMS.flatMap((value) =>
+                                    value === platform
+                                      ? [
+                                          {
+                                            platform,
+                                            contentType:
+                                              PLATFORM_CONTENT_TYPES[
+                                                platform
+                                              ].find(
+                                                (type) =>
+                                                  type ===
+                                                  targets[0]?.contentType,
+                                              ) ??
+                                              PLATFORM_CONTENT_TYPES[
+                                                platform
+                                              ][0],
+                                          },
+                                        ]
+                                      : targets.filter(
+                                          (entry) => entry.platform === value,
+                                        ),
+                                  )
+                                : targets.filter(
+                                    (entry) => entry.platform !== platform,
+                                  ),
+                            )
+                          }
+                        />
+                        {platform}
+                      </label>
+                      {target && (
+                        <NativeSelect
+                          aria-label={`${platform} content type`}
+                          value={target.contentType}
+                          onChange={(event) =>
+                            setTargetType(platform, event.target.value)
+                          }
+                        >
+                          {PLATFORM_CONTENT_TYPES[platform].map((value) => (
+                            <NativeSelectOption key={value}>
+                              {value}
+                            </NativeSelectOption>
+                          ))}
+                        </NativeSelect>
+                      )}
+                    </div>
+                  );
+                })}
+              </div>
+            </fieldset>
+          )}
           <div className="grid gap-3 sm:grid-cols-2">
             <div>
               <Label className="mb-1.5">Due date</Label>
@@ -6719,10 +7007,7 @@ function CreateDialog({
             >
               Cancel
             </Button>
-            <Button
-              type="submit"
-              disabled={!title.trim() || !accountableIds.length}
-            >
+            <Button type="submit" disabled={!ready}>
               Create item
             </Button>
           </DialogFooter>

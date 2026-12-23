@@ -430,13 +430,7 @@ const demoItemsBeforeRaci: ContentItemBeforeRaci[] = [
     accountable: [chhahal],
     secondLens: 'Not needed',
     publishedAt: '2026-09-10T09:12:00+05:30',
-    links: [
-      {
-        label: 'Published reel',
-        kind: 'Published post',
-        url: 'https://instagram.com/aafm.india/',
-      },
-    ],
+    links: [],
     history: [{ action: 'Published', actor: 'Chahal', at: 'Today · 9:12 AM' }],
     comments: [],
     metrics: [],
@@ -461,8 +455,9 @@ const demoItemsBeforeRaci: ContentItemBeforeRaci[] = [
     links: [
       {
         label: 'Published post',
-        kind: 'Published post',
+        kind: 'published_post',
         url: 'https://linkedin.com/company/aafmindia/',
+        platform: 'LinkedIn',
       },
     ],
     history: [

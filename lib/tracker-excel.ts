@@ -8,6 +8,7 @@ import type {
   WorkflowRoute,
 } from './content-types';
 import type { Sheet } from 'write-excel-file/browser';
+import { contentTypeLabel, platformLabel } from './content-types';
 
 type ExcelValue = string | number | boolean | Date | null;
 type InputRow = ExcelValue[];
@@ -128,11 +129,9 @@ function buildImportRow(input: {
   const dateKey = input.date.toISOString().slice(0, 10);
   return {
     importSource: input.fileName,
-    sourceKey: [
-      input.sourceKeyPrefix,
-      dateKey,
-      normalized(input.title),
-    ].join('::'),
+    sourceKey: [input.sourceKeyPrefix, dateKey, normalized(input.title)].join(
+      '::',
+    ),
     sourceLabel: input.sourceLabel,
     title: input.title,
     platform: input.platform,
@@ -224,9 +223,7 @@ function parsedPdfDate(value: string) {
   const indian = cleaned.match(/^(\d{1,2})-(\d{1,2})-(\d{2,4})$/);
   if (iso) {
     const [, year, month, day] = iso;
-    return new Date(
-      Date.UTC(Number(year), Number(month) - 1, Number(day), 12),
-    );
+    return new Date(Date.UTC(Number(year), Number(month) - 1, Number(day), 12));
   }
   if (indian) {
     const [, day, month, shortYear] = indian;
@@ -280,14 +277,12 @@ function platformFromText(value: string) {
   return undefined;
 }
 
-function valueBetweenColumns(
-  line: PdfLine,
-  start?: number,
-  end?: number,
-) {
+function valueBetweenColumns(line: PdfLine, start?: number, end?: number) {
   if (start === undefined) return '';
   return line.tokens
-    .filter((token) => token.x >= start - 4 && (end === undefined || token.x < end))
+    .filter(
+      (token) => token.x >= start - 4 && (end === undefined || token.x < end),
+    )
     .map((token) => token.text)
     .join(' ')
     .replace(/\s+/g, ' ')
@@ -315,9 +310,8 @@ export async function parseCalendarPdf(
       ? await import('pdfjs-dist/legacy/build/pdf.mjs')
       : await import('pdfjs-dist');
   if (typeof window !== 'undefined') {
-    const workerModule = await import(
-      'pdfjs-dist/build/pdf.worker.min.mjs?url'
-    );
+    const workerModule =
+      await import('pdfjs-dist/build/pdf.worker.min.mjs?url');
     GlobalWorkerOptions.workerSrc = workerModule.default;
   }
   const document = await getDocument({
@@ -337,10 +331,7 @@ export async function parseCalendarPdf(
           ): item is (typeof content.items)[number] & {
             str: string;
             transform: number[];
-          } =>
-            'str' in item &&
-            'transform' in item &&
-            Boolean(item.str.trim()),
+          } => 'str' in item && 'transform' in item && Boolean(item.str.trim()),
         )
         .map((item) => ({
           text: item.str.trim(),
@@ -393,7 +384,8 @@ export async function parseCalendarPdf(
           )
         : columns?.type
           ? valueBetweenColumns(line, columns.type, columnEnd('type'))
-          : line.text.match(/\b(reel|short|video|carousel|post)\b/i)?.[0] ?? '';
+          : (line.text.match(/\b(reel|short|video|carousel|post)\b/i)?.[0] ??
+            '');
       const contentStatus = columns?.['content status']
         ? valueBetweenColumns(
             line,
@@ -407,8 +399,9 @@ export async function parseCalendarPdf(
             columns['posting status'],
             columnEnd('posting status'),
           )
-        : line.text.match(/\b(posted|published|live|scheduled|ready|draft|pending)\b/i)?.[0] ??
-          '';
+        : (line.text.match(
+            /\b(posted|published|live|scheduled|ready|draft|pending)\b/i,
+          )?.[0] ?? '');
       const title = cleanPdfTitle(topic || line.text, found.match);
       if (!title || normalized(title) === 'date topic') continue;
       imported.push(
@@ -498,8 +491,8 @@ export async function exportTrackerWorkbook(input: {
     );
     return [
       item.title,
-      item.contentType,
-      item.platform,
+      contentTypeLabel(item),
+      platformLabel(item),
       item.pillar,
       item.workflowRoute,
       item.stage,

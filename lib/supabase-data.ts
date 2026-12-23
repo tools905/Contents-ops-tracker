@@ -294,6 +294,15 @@ export async function loadLiveSnapshot(
       title: row.title,
       contentType: row.content_type,
       platform: row.platform,
+      platformTargets:
+        (
+          row.platform_targets as
+            | { platform: string; content_type: string }[]
+            | null
+        )?.map((target) => ({
+          platform: target.platform,
+          contentType: target.content_type,
+        })) ?? undefined,
       pillar: pillarFromDb[row.content_pillar] ?? 'Knowledge',
       workflowRoute: routeFromDb[row.workflow_route] ?? 'Full production',
       sourceLabel: row.source_label ?? undefined,
@@ -322,7 +331,12 @@ export async function loadLiveSnapshot(
       archivedBy: row.archived_by ? fallbackPerson(row.archived_by) : undefined,
       links: (linksRes.data ?? [])
         .filter((link) => link.content_item_id === row.id)
-        .map((link) => ({ label: link.label, kind: link.kind, url: link.url })),
+        .map((link) => ({
+          label: link.label,
+          kind: link.kind,
+          url: link.url,
+          platform: link.platform ?? undefined,
+        })),
       history: (historyRes.data ?? [])
         .filter((event) => event.content_item_id === row.id)
         .map((event) => ({

@@ -90,7 +90,13 @@ export type RaciAssignment = {
   consulted: Person[];
   informed: Person[];
 };
-export type ItemLink = { label: string; kind: string; url: string };
+export type ItemLink = {
+  label: string;
+  kind: string;
+  url: string;
+  platform?: string;
+};
+export type PlatformTarget = { platform: string; contentType: string };
 export type HistoryEvent = {
   action: string;
   actor: string;
@@ -136,6 +142,8 @@ export type ContentItem = {
   title: string;
   contentType: string;
   platform: string;
+  /** Set only when one promotional post goes to several platforms. */
+  platformTargets?: PlatformTarget[];
   pillar: ContentPillar;
   workflowRoute: WorkflowRoute;
   sourceLabel?: string;
@@ -166,6 +174,62 @@ export type ContentItem = {
   createdAt?: string;
   updatedAt?: string;
 };
+
+type PlatformFields = Pick<
+  ContentItem,
+  'platform' | 'contentType' | 'platformTargets'
+>;
+
+export function itemTargets(item: PlatformFields): PlatformTarget[] {
+  return (
+    item.platformTargets ?? [
+      { platform: item.platform, contentType: item.contentType },
+    ]
+  );
+}
+
+export function platformLabel(item: PlatformFields) {
+  return itemTargets(item)
+    .map((target) => target.platform)
+    .join(', ');
+}
+
+export function contentTypeLabel(item: PlatformFields) {
+  return [
+    ...new Set(itemTargets(item).map((target) => target.contentType)),
+  ].join(', ');
+}
+
+/** "Post · Instagram, X", or "Instagram Reel, X Post" when the types differ. */
+export function formatLabel(item: PlatformFields) {
+  const targets = itemTargets(item);
+  const sameType = targets.every(
+    (target) => target.contentType === targets[0].contentType,
+  );
+  return sameType
+    ? `${targets[0].contentType} · ${platformLabel(item)}`
+    : targets
+        .map((target) => `${target.platform} ${target.contentType}`)
+        .join(', ');
+}
+
+export function publishedPostLink(
+  item: Pick<ContentItem, 'links'>,
+  platform: string,
+) {
+  return item.links.find(
+    (link) => link.kind === 'published_post' && link.platform === platform,
+  )?.url;
+}
+
+export function missingPostLinks(item: PlatformFields & { links: ItemLink[] }) {
+  return itemTargets(item)
+    .map((target) => target.platform)
+    .filter((platform) => !publishedPostLink(item, platform));
+}
+
+/** Post-Upload checkpoints that need every published post's link first. */
+export const LINK_REQUIRED_STEPS = ['Live link captured', 'Learning note'];
 
 export type CalendarImportBatch = {
   id: string;

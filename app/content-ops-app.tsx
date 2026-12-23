@@ -2139,11 +2139,11 @@ function needsSecondPerson(item: ContentItem) {
 }
 /** Mirrors private.stage_approvers in the database, which enforces the rule. */
 function isApprover(item: ContentItem, roles: AppRole[], person: Person) {
-  if (needsSecondPerson(item) && item.requestedBy?.id === person.id)
-    return false;
+  const submittedIt = item.requestedBy?.id === person.id;
   return (
-    isAssigned(item, person, 'accountable') ||
-    (needsSecondPerson(item) && roles.includes('Content Approver'))
+    (isAssigned(item, person, 'accountable') &&
+      !(submittedIt && needsSecondPerson(item))) ||
+    (roles.includes('Content Approver') && !submittedIt)
   );
 }
 function canApproveItem(item: ContentItem, roles: AppRole[], person: Person) {
@@ -2166,13 +2166,18 @@ function filterForRoles(
   roles: AppRole[],
   person: Person,
 ) {
-  if (hasAnyRole(roles, ['Owner', 'Admin', 'Read-only Stakeholder']))
+  if (
+    hasAnyRole(roles, [
+      'Owner',
+      'Admin',
+      'Content Approver',
+      'Read-only Stakeholder',
+    ])
+  )
     return items;
   return items.filter(
     (item) =>
       isAssigned(item, person) ||
-      (roles.includes('Content Approver') &&
-        ['Script', 'Production'].includes(item.stage)) ||
       (roles.includes('Monitoring') &&
         (item.stage === 'Post-Upload' || Boolean(item.publishedAt))),
   );

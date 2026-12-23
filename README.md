@@ -7,9 +7,11 @@ The workflow inside those headings is:
 - Idea: topic research, HOD input and calendar placement
 - Script: drafting, subject-matter validation and financial compliance
 - Shoot: shoot brief and recording
-- Production: editing/design, Harshit quality control and Priya final approval
-- Upload: platform scheduling and publishing
+- Production: editing/design, Harshit quality control and final approval
+- Upload: platform scheduling and publishing (no separate approval)
 - Post-Upload: publish confirmation, live-link capture and learning notes
+
+Script and Production each need one approval, from the Accountable person or any Content Approver, but never from the person who submitted that stage. Other stages are approved by the Accountable person. Cards waiting for approval show who asked and who can approve.
 
 The dashboard tracks the 60% Knowledge / 20% Promotional / 20% AAFM India Insider content mix. Financial compliance, brand judgement, final video approval, sensitive comments and crisis communication remain human-controlled.
 

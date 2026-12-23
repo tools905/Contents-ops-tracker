@@ -139,7 +139,8 @@ const demoItemsBeforeRaci: ContentItemBeforeRaci[] = [
     lifecycle: 'Active',
     responsible: [harshit],
     accountable: [compliance, priya],
-    secondLens: 'Awaiting review',
+    requestedBy: harshit,
+    requestedAt: 'Today · 11:10 AM',
     links: [
       {
         label: 'Working script',
@@ -186,7 +187,8 @@ const demoItemsBeforeRaci: ContentItemBeforeRaci[] = [
     lifecycle: 'Active',
     responsible: [kapil],
     accountable: [harshit, priya],
-    secondLens: 'Approved',
+    requestedBy: kapil,
+    requestedAt: 'Today · 1:30 PM',
     links: [
       {
         label: 'Approved script',
@@ -237,7 +239,6 @@ const demoItemsBeforeRaci: ContentItemBeforeRaci[] = [
     lifecycle: 'Active',
     responsible: [chhahal],
     accountable: [priya],
-    secondLens: 'Not needed',
     links: [
       {
         label: 'Monthly calendar',
@@ -270,7 +271,6 @@ const demoItemsBeforeRaci: ContentItemBeforeRaci[] = [
     lifecycle: 'Active',
     responsible: [jai, harshit],
     accountable: [priya],
-    secondLens: 'Not needed',
     links: [
       { label: 'Shoot brief', kind: 'Brief', url: 'https://docs.google.com/' },
     ],
@@ -299,7 +299,6 @@ const demoItemsBeforeRaci: ContentItemBeforeRaci[] = [
     lifecycle: 'Active',
     responsible: [piyush],
     accountable: [compliance],
-    secondLens: 'Changes requested',
     links: [
       { label: 'Script v2', kind: 'Script', url: 'https://docs.google.com/' },
     ],
@@ -321,7 +320,7 @@ const demoItemsBeforeRaci: ContentItemBeforeRaci[] = [
     platform: 'Instagram',
     pillar: 'AAFM India Insider',
     workflowRoute: 'Full production',
-    workflowStep: 'Chahal final approval',
+    workflowStep: 'Final approval',
     stage: 'Production',
     status: 'Pending approval',
     dueAt: '2026-09-12T17:30:00+05:30',
@@ -329,7 +328,8 @@ const demoItemsBeforeRaci: ContentItemBeforeRaci[] = [
     lifecycle: 'Active',
     responsible: [piyush],
     accountable: [harshit, priya],
-    secondLens: 'Approved',
+    requestedBy: piyush,
+    requestedAt: 'Today · 2:05 PM',
     links: [
       {
         label: 'Edit v3',
@@ -362,7 +362,6 @@ const demoItemsBeforeRaci: ContentItemBeforeRaci[] = [
     lifecycle: 'Active',
     responsible: [chhahal],
     accountable: [priya],
-    secondLens: 'Not needed',
     links: [
       {
         label: 'Final artwork',
@@ -389,13 +388,12 @@ const demoItemsBeforeRaci: ContentItemBeforeRaci[] = [
     workflowRoute: 'Ad hoc fast track',
     workflowStep: 'Publishing',
     stage: 'Upload',
-    status: 'Pending approval',
+    status: 'In progress',
     dueAt: '2026-09-10T22:30:00+05:30',
     reminderHours: 6,
     lifecycle: 'Active',
     responsible: [chhahal],
     accountable: [priya],
-    secondLens: 'Not needed',
     links: [
       {
         label: 'Scheduled post',
@@ -405,7 +403,7 @@ const demoItemsBeforeRaci: ContentItemBeforeRaci[] = [
     ],
     history: [
       {
-        action: 'Scheduled and submitted for publish approval',
+        action: 'Post scheduled',
         actor: 'Chahal',
         at: 'Today · 6:45 PM',
       },
@@ -428,7 +426,6 @@ const demoItemsBeforeRaci: ContentItemBeforeRaci[] = [
     lifecycle: 'Active',
     responsible: [chhahal],
     accountable: [chhahal],
-    secondLens: 'Not needed',
     publishedAt: '2026-09-10T09:12:00+05:30',
     links: [],
     history: [{ action: 'Published', actor: 'Chahal', at: 'Today · 9:12 AM' }],
@@ -450,7 +447,6 @@ const demoItemsBeforeRaci: ContentItemBeforeRaci[] = [
     lifecycle: 'Active',
     responsible: [chhahal],
     accountable: [chhahal, ownerOne],
-    secondLens: 'Approved',
     publishedAt: '2026-09-09T08:45:00+05:30',
     links: [
       {

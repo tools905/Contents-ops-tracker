@@ -39,7 +39,6 @@ import {
   Moon,
   Plus,
   Phone,
-  RefreshCw,
   RotateCcw,
   Send,
   Settings2,
@@ -488,18 +487,26 @@ export default function ContentOpsApp({
     if (item.stage === 'Post-Upload' && missing.length)
       return showNotice(`Add the post link first: ${missing.join(', ')}`);
     if (!demoMode)
-      return mutateLive(async (supabase) => {
-        const { error } = await supabase.rpc('submit_current_stage', {
-          p_item_id: item.id,
-        });
-        if (error) throw error;
-      }, 'Sent for accountable approval.');
+      return mutateLive(
+        async (supabase) => {
+          const { error } = await supabase.rpc('submit_current_stage', {
+            p_item_id: item.id,
+          });
+          if (error) throw error;
+        },
+        item.stage === 'Upload'
+          ? 'Moved to Post-Upload. Add the post link next.'
+          : 'Sent for approval.',
+      );
+    if (item.stage === 'Upload') return advance(item);
     setItems((all) =>
       all.map((row) =>
         row.id === item.id
           ? {
               ...row,
               status: 'Pending approval',
+              requestedBy: rolePerson,
+              requestedAt: 'Just now',
               history: [
                 ...row.history,
                 {
@@ -512,7 +519,7 @@ export default function ContentOpsApp({
           : row,
       ),
     );
-    showNotice('Sent for accountable approval.');
+    showNotice('Sent for approval.');
   };
 
   const advance = async (item: ContentItem, reason?: string) => {
@@ -542,19 +549,18 @@ export default function ContentOpsApp({
               dueAt: last
                 ? undefined
                 : new Date(Date.now() + 48 * 3600_000).toISOString(),
-              secondLens: reason
-                ? 'Overridden'
-                : last || !['Script', 'Production'].includes(nextStage ?? '')
-                  ? 'Not needed'
-                  : 'Awaiting review',
+              requestedBy: undefined,
+              requestedAt: undefined,
               history: [
                 ...row.history,
                 {
                   action: last
                     ? 'Item closed'
                     : reason
-                      ? `Advanced without second-lens review → ${nextStage}`
-                      : `${row.stage} approved → ${nextStage}`,
+                      ? `Advanced by Owner override → ${nextStage}`
+                      : row.stage === 'Upload'
+                        ? `Posted → ${nextStage}`
+                        : `${row.stage} approved → ${nextStage}`,
                   actor: rolePerson.name,
                   at: 'Just now',
                   note: reason,
@@ -566,29 +572,18 @@ export default function ContentOpsApp({
       ),
     );
     setOverrideItem(undefined);
-    showNotice(last ? 'Item closed.' : 'Approval recorded and item advanced.');
+    showNotice(
+      last
+        ? 'Item closed.'
+        : item.stage === 'Upload'
+          ? 'Moved to Post-Upload. Add the post link next.'
+          : 'Approval recorded and item advanced.',
+    );
   };
 
   const approve = (item: ContentItem) => {
-    if (
-      effectiveRoles.includes('Owner') &&
-      !isAssigned(item, rolePerson, 'accountable')
-    ) {
-      setOverrideItem(item);
-      return;
-    }
-    if (
-      ['Script', 'Production'].includes(item.stage) &&
-      item.secondLens !== 'Approved'
-    ) {
-      if (effectiveRoles.includes('Owner')) setOverrideItem(item);
-      else
-        showNotice(
-          'A recorded second-lens review is required before this stage can advance.',
-        );
-      return;
-    }
-    void advance(item);
+    if (isApprover(item, effectiveRoles, rolePerson)) void advance(item);
+    else if (effectiveRoles.includes('Owner')) setOverrideItem(item);
   };
 
   const requestMove = (item: ContentItem, toStage: Stage) => {
@@ -601,7 +596,9 @@ export default function ContentOpsApp({
       item.status === 'Pending approval' &&
       !canApproveItem(item, effectiveRoles, rolePerson)
     )
-      return showNotice('An accountable owner must approve this handoff.');
+      return showNotice(
+        `This can be approved by ${approverNames(item, people)}.`,
+      );
     if (
       item.status !== 'Pending approval' &&
       !canSubmitItem(item, effectiveRoles, rolePerson)
@@ -938,63 +935,6 @@ export default function ContentOpsApp({
     showNotice(`${platform} post link saved.`);
   };
 
-  const secondLensReview = async (
-    item: ContentItem,
-    approved: boolean,
-    note: string,
-  ) => {
-    if (!demoMode)
-      return mutateLive(
-        async (supabase) => {
-          const { error } = await supabase.from('stage_reviews').insert({
-            content_item_id: item.id,
-            stage: stageToDb[item.stage],
-            reviewer_id: currentUser.id,
-            decision: approved ? 'approved' : 'changes_requested',
-            note: note || null,
-          });
-          if (error) throw error;
-        },
-        approved
-          ? 'Second-lens approval recorded.'
-          : 'Second-lens changes requested.',
-      );
-    setItems((all) =>
-      all.map((row) =>
-        row.id === item.id
-          ? {
-              ...row,
-              secondLens: approved ? 'Approved' : 'Changes requested',
-              comments: note
-                ? [
-                    ...row.comments,
-                    {
-                      id: crypto.randomUUID(),
-                      author: rolePerson.name,
-                      initials: rolePerson.initials,
-                      body: note,
-                      at: 'Just now',
-                      stage: row.stage,
-                      kind: approved
-                        ? ('Decision' as const)
-                        : ('Feedback' as const),
-                      resolved: approved,
-                      resolvedAt: approved ? 'Just now' : undefined,
-                      resolvedBy: approved ? rolePerson.name : undefined,
-                    },
-                  ]
-                : row.comments,
-            }
-          : row,
-      ),
-    );
-    showNotice(
-      approved
-        ? 'Second-lens approval recorded.'
-        : 'Second-lens changes requested.',
-    );
-  };
-
   const addComment = async (
     item: ContentItem,
     body: string,
@@ -1157,7 +1097,6 @@ export default function ContentOpsApp({
         consulted: assignment.consulted,
         informed: assignment.informed,
         raci,
-        secondLens: 'Not needed',
         links: [],
         comments: [],
         metrics: [],
@@ -1233,7 +1172,6 @@ export default function ContentOpsApp({
         lifecycle: 'Active',
         ...raciFor({ raci } as ContentItem, row.initialStage),
         raci,
-        secondLens: 'Not needed',
         links: [],
         comments: [],
         metrics: [],
@@ -1571,7 +1509,7 @@ export default function ContentOpsApp({
         name: 'list_my_actions',
         title: 'List my actions',
         description:
-          'List the current login’s approvals, reviews, feedback and assigned work.',
+          'List the current login’s approvals, feedback and assigned work.',
         inputSchema: {
           type: 'object',
           properties: {},
@@ -1611,7 +1549,7 @@ export default function ContentOpsApp({
         name: 'submit_content_stage',
         title: 'Submit content stage',
         description:
-          'Submit one assigned content item stage for accountable approval.',
+          'Submit one assigned content item stage for approval. Upload needs no approval and moves straight to Post-Upload.',
         inputSchema: {
           type: 'object',
           properties: { contentItemId: { type: 'string' } },
@@ -1635,7 +1573,13 @@ export default function ContentOpsApp({
           if (!canSubmitItem(item, effectiveRoles, rolePerson))
             throw new Error('This login is not assigned to submit the item');
           await submitStage(item);
-          return { id: item.id, status: 'pending_approval' };
+          return {
+            id: item.id,
+            status:
+              item.stage === 'Upload'
+                ? 'moved_to_post_upload'
+                : 'pending_approval',
+          };
         },
       },
     ];
@@ -1927,7 +1871,6 @@ export default function ContentOpsApp({
               person={rolePerson}
               people={people}
               onOpen={(id) => setSelectedId(id)}
-              onReview={secondLensReview}
               setView={setView}
             />
           )}
@@ -1936,6 +1879,7 @@ export default function ContentOpsApp({
               items={visibleItems}
               roles={effectiveRoles}
               person={rolePerson}
+              people={people}
               archiveCount={archivedItems.length}
               canManageArchive={canManageOperations && !isRolePreview}
               onOpen={(id) => setSelectedId(id)}
@@ -2053,6 +1997,7 @@ export default function ContentOpsApp({
         item={selected}
         roles={effectiveRoles}
         person={rolePerson}
+        people={people}
         busy={busy}
         canManageArchive={canManageOperations && !isRolePreview}
         onOpenChange={(open) => !open && setSelectedId(undefined)}
@@ -2188,19 +2133,33 @@ function canSubmitItem(item: ContentItem, roles: AppRole[], person: Person) {
     isAssigned(item, person, 'responsible')
   );
 }
-function canApproveItem(item: ContentItem, roles: AppRole[], person: Person) {
-  return roles.includes('Owner') || isAssigned(item, person, 'accountable');
+/** Script and Production need one approval from someone other than the submitter. */
+function needsSecondPerson(item: ContentItem) {
+  return ['Script', 'Production'].includes(item.stage);
 }
-function canSecondLensReview(
-  item: ContentItem,
-  roles: AppRole[],
-  person: Person,
-) {
+/** Mirrors private.stage_approvers in the database, which enforces the rule. */
+function isApprover(item: ContentItem, roles: AppRole[], person: Person) {
+  if (needsSecondPerson(item) && item.requestedBy?.id === person.id)
+    return false;
   return (
-    hasAnyRole(roles, ['Owner', 'Admin', 'Content Approver']) &&
-    !isAssigned(item, person, 'responsible') &&
-    !isAssigned(item, person, 'accountable')
+    isAssigned(item, person, 'accountable') ||
+    (needsSecondPerson(item) && roles.includes('Content Approver'))
   );
+}
+function canApproveItem(item: ContentItem, roles: AppRole[], person: Person) {
+  return roles.includes('Owner') || isApprover(item, roles, person);
+}
+function approverNames(item: ContentItem, people: Person[]) {
+  const names = people
+    .filter(
+      (person) =>
+        person.isActive !== false && isApprover(item, person.roles, person),
+    )
+    .map((person) => person.name)
+    .sort();
+  return names.length
+    ? new Intl.ListFormat('en-GB', { type: 'disjunction' }).format(names)
+    : 'the Owner';
 }
 function filterForRoles(
   items: ContentItem[],
@@ -2221,7 +2180,7 @@ function filterForRoles(
 
 type ActionItem = {
   item: ContentItem;
-  kind: 'approval' | 'second-lens' | 'work' | 'consultation' | 'feedback';
+  kind: 'approval' | 'work' | 'consultation' | 'feedback';
   label: string;
   priority: number;
 };
@@ -2256,29 +2215,12 @@ function getMyActions(
         label: 'Provide your input before approval',
         priority: 2,
       });
-    if (
-      item.status === 'Pending approval' &&
-      isAssigned(item, person, 'accountable') &&
-      (!['Script', 'Production'].includes(item.stage) ||
-        item.secondLens === 'Approved' ||
-        roles.includes('Owner'))
-    )
+    if (item.status === 'Pending approval' && isApprover(item, roles, person))
       actions.push({
         item,
         kind: 'approval',
-        label: 'Approve this handoff',
+        label: 'Your approval is needed',
         priority: isOverdue(item) ? 0 : 1,
-      });
-    if (
-      ['Script', 'Production'].includes(item.stage) &&
-      item.secondLens === 'Awaiting review' &&
-      canSecondLensReview(item, roles, person)
-    )
-      actions.push({
-        item,
-        kind: 'second-lens',
-        label: 'Complete second-lens review',
-        priority: 1,
       });
     if (
       item.status !== 'Pending approval' &&
@@ -2723,7 +2665,6 @@ function Today({
   person,
   people,
   onOpen,
-  onReview,
   setView,
 }: {
   items: ContentItem[];
@@ -2732,15 +2673,12 @@ function Today({
   person: Person;
   people: Person[];
   onOpen: (id: string) => void;
-  onReview: (item: ContentItem, approved: boolean, note: string) => void;
   setView: (view: View) => void;
 }) {
   const active = items.filter(
     (item) => item.lifecycle === 'Active' && isAssigned(item, person),
   );
-  const approvals = actions.filter(
-    (action) => action.kind === 'approval' || action.kind === 'second-lens',
-  );
+  const approvals = actions.filter((action) => action.kind === 'approval');
   const assigned = actions.filter(
     (action) =>
       action.kind === 'work' ||
@@ -2804,23 +2742,14 @@ function Today({
             </CardHeader>
             <CardContent className="space-y-3">
               {approvals.length ? (
-                approvals.map(({ item, kind, label }) =>
-                  kind === 'second-lens' ? (
-                    <ReviewCard
-                      key={`${kind}-${item.id}`}
-                      item={item}
-                      onOpen={onOpen}
-                      onReview={onReview}
-                    />
-                  ) : (
-                    <ActionRow
-                      key={`${kind}-${item.id}`}
-                      item={item}
-                      label={label}
-                      onOpen={onOpen}
-                    />
-                  ),
-                )
+                approvals.map(({ item, label }) => (
+                  <ActionRow
+                    key={item.id}
+                    item={item}
+                    label={label}
+                    onOpen={onOpen}
+                  />
+                ))
               ) : (
                 <EmptyState text="No approvals need you right now." />
               )}
@@ -3072,9 +3001,50 @@ function ActionRow({
         <p className="mt-1 text-xs text-muted-foreground">
           {item.stage} · {item.workflowStep} · {dueLabel(item)}
         </p>
+        <RequestedBy item={item} />
       </div>
       <ChevronRight className="size-4 shrink-0 text-muted-foreground" />
     </button>
+  );
+}
+function RequestedBy({ item }: { item: ContentItem }) {
+  if (item.status !== 'Pending approval' || !item.requestedBy) return null;
+  return (
+    <p className="mt-1 text-xs text-card-foreground">
+      Requested by{' '}
+      <span className="font-semibold">{item.requestedBy.name}</span>
+    </p>
+  );
+}
+/** Who wants the approval and who can give it, so people can reach each other. */
+function ApprovalRequest({
+  item,
+  people,
+  className,
+}: {
+  item: ContentItem;
+  people: Person[];
+  className?: string;
+}) {
+  if (item.status !== 'Pending approval') return null;
+  return (
+    <div
+      className={`rounded-lg bg-[var(--warning-subtle)] px-2.5 py-2 text-sm text-[var(--warning-foreground)] ${className ?? ''}`}
+    >
+      <p>
+        Approval requested by{' '}
+        <span className="font-semibold">
+          {item.requestedBy?.name ?? 'someone not recorded'}
+        </span>
+        {item.requestedAt && (
+          <span className="block text-xs">{item.requestedAt}</span>
+        )}
+      </p>
+      <p className="mt-1.5">
+        Can be approved by{' '}
+        <span className="font-semibold">{approverNames(item, people)}</span>
+      </p>
+    </div>
   );
 }
 function EmptyState({ text }: { text: string }) {
@@ -3146,6 +3116,7 @@ function Pipeline({
   items,
   roles,
   person,
+  people,
   archiveCount,
   canManageArchive,
   onOpen,
@@ -3155,6 +3126,7 @@ function Pipeline({
   items: ContentItem[];
   roles: AppRole[];
   person: Person;
+  people: Person[];
   archiveCount: number;
   canManageArchive: boolean;
   onOpen: (id: string) => void;
@@ -3326,6 +3298,11 @@ function Pipeline({
                             {item.workflowStep}
                           </p>
                         </div>
+                        <ApprovalRequest
+                          item={item}
+                          people={people}
+                          className="mt-3"
+                        />
                         <div className="mt-4 flex items-center justify-between gap-2">
                           <Owners people={item.accountable} />
                           <div className="text-right text-xs">
@@ -3356,7 +3333,9 @@ function Pipeline({
                           >
                             {item.status === 'Pending approval'
                               ? 'Review handoff'
-                              : 'Submit handoff'}{' '}
+                              : item.stage === 'Upload'
+                                ? 'Mark as posted'
+                                : 'Submit handoff'}{' '}
                             <ArrowRight />
                           </Button>
                         )}
@@ -4000,11 +3979,9 @@ function Requests({
 function MyActions({
   actions,
   onOpen,
-  onReview,
 }: {
   actions: ActionItem[];
   onOpen: (id: string) => void;
-  onReview: (item: ContentItem, approved: boolean, note: string) => void;
 }) {
   const direct = actions.filter(
     (action) =>
@@ -4012,7 +3989,6 @@ function MyActions({
       action.kind === 'work' ||
       action.kind === 'consultation',
   );
-  const reviews = actions.filter((action) => action.kind === 'second-lens');
   return (
     <>
       <PageTitle
@@ -4069,6 +4045,7 @@ function MyActions({
                   <p className="mt-1 text-sm text-muted-foreground">
                     {item.stage} · {dueLabel(item)}
                   </p>
+                  <RequestedBy item={item} />
                 </div>
                 <ChevronRight className="size-5 shrink-0 text-muted-foreground" />
               </button>
@@ -4076,81 +4053,7 @@ function MyActions({
           </div>
         </section>
       )}
-      {reviews.length > 0 && (
-        <section className="mb-7">
-          <div className="mb-3 flex items-center gap-2">
-            <h2 className="text-base font-semibold text-card-foreground">
-              Second-lens review
-            </h2>
-            <Badge variant="secondary">{reviews.length}</Badge>
-          </div>
-          <div className="grid gap-4 lg:grid-cols-2">
-            {reviews.map(({ item }) => (
-              <ReviewCard
-                key={item.id}
-                item={item}
-                onOpen={onOpen}
-                onReview={onReview}
-              />
-            ))}
-          </div>
-        </section>
-      )}
     </>
-  );
-}
-
-function ReviewCard({
-  item,
-  onOpen,
-  onReview,
-}: {
-  item: ContentItem;
-  onOpen: (id: string) => void;
-  onReview: (item: ContentItem, approved: boolean, note: string) => void;
-}) {
-  const [note, setNote] = useState('');
-  return (
-    <Card className="bg-card">
-      <CardHeader>
-        <CardTitle>{item.title}</CardTitle>
-        <CardDescription>
-          {item.contentType} · {item.workflowStep}
-        </CardDescription>
-        <CardAction>
-          <Badge className="bg-[var(--warning-subtle)] text-[var(--warning-foreground)]">
-            Human review
-          </Badge>
-        </CardAction>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        <Textarea
-          value={note}
-          onChange={(event) => setNote(event.target.value)}
-          placeholder="Add review notes (optional for approval)"
-        />
-        <div className="flex flex-wrap gap-2">
-          <Button onClick={() => onReview(item, true, note)}>
-            <Check /> Approve review
-          </Button>
-          <Button
-            variant="outline"
-            onClick={() =>
-              onReview(
-                item,
-                false,
-                note || 'Please revise based on the review feedback.',
-              )
-            }
-          >
-            <RefreshCw /> Request changes
-          </Button>
-          <Button variant="ghost" onClick={() => onOpen(item.id)}>
-            Open item
-          </Button>
-        </div>
-      </CardContent>
-    </Card>
   );
 }
 
@@ -4343,7 +4246,7 @@ function Stakeholder({ items }: { items: ContentItem[] }) {
         <MetricCard
           label="Recent overrides"
           value={String(overrides.length)}
-          detail="Second-lens exceptions"
+          detail="Approved by the Owner instead"
           icon={ShieldCheck}
           accent
         />
@@ -4376,7 +4279,7 @@ function Stakeholder({ items }: { items: ContentItem[] }) {
           <CardHeader>
             <CardTitle>Recent overrides</CardTitle>
             <CardDescription>
-              Advanced without second-lens sign-off
+              Moved forward by the Owner without the usual approval
             </CardDescription>
           </CardHeader>
           <CardContent className="space-y-3">
@@ -5360,6 +5263,7 @@ function ItemDetail({
   item,
   roles,
   person,
+  people,
   busy,
   canManageArchive,
   onOpenChange,
@@ -5377,6 +5281,7 @@ function ItemDetail({
   item?: ContentItem;
   roles: AppRole[];
   person: Person;
+  people: Person[];
   busy: boolean;
   canManageArchive: boolean;
   onOpenChange: (open: boolean) => void;
@@ -5414,10 +5319,6 @@ function ItemDetail({
     archived || (roles.length === 1 && roles[0] === 'Read-only Stakeholder');
   const canSubmit = canSubmitItem(item, roles, person);
   const canApprove = canApproveItem(item, roles, person);
-  const approvalRequiresReview =
-    ['Script', 'Production'].includes(item.stage) &&
-    item.secondLens !== 'Approved' &&
-    !roles.includes('Owner');
   const visibleSteps =
     item.workflowRoute === 'Ad hoc fast track' && item.stage === 'Production'
       ? ['Ad hoc publish check']
@@ -5442,6 +5343,7 @@ function ItemDetail({
             {formatLabel(item)} · Due {dueLabel(item)}
             {item.sourceLabel ? ` · ${item.sourceLabel}` : ''}
           </SheetDescription>
+          <ApprovalRequest item={item} people={people} className="mt-3" />
         </SheetHeader>
 
         <div className="px-5">
@@ -5534,16 +5436,14 @@ function ItemDetail({
                 />
               )}
               <OwnershipBlock assignment={item} />
-              {['Script', 'Production'].includes(item.stage) && (
+              {needsSecondPerson(item) && (
                 <Alert className="border-[#dfa126]/40 bg-[var(--warning-subtle)] text-[var(--warning-foreground)]">
                   <ShieldCheck />
-                  <AlertTitle>
-                    Independent human review: {item.secondLens}
-                  </AlertTitle>
+                  <AlertTitle>One approval, from someone else</AlertTitle>
                   <AlertDescription>
-                    Financial compliance and final creative judgement remain
-                    human-controlled. Owners can override only with a recorded
-                    reason.
+                    Can be approved by {approverNames(item, people)}. Whoever
+                    submits this stage cannot approve it. The Owner can override
+                    only with a recorded reason.
                   </AlertDescription>
                 </Alert>
               )}
@@ -5816,14 +5716,8 @@ function ItemDetail({
                     placeholder="Required only when requesting changes"
                   />
                   <div className="flex flex-wrap gap-2">
-                    <Button
-                      disabled={busy || approvalRequiresReview}
-                      onClick={() => onApprove(item)}
-                    >
-                      <Check />{' '}
-                      {approvalRequiresReview
-                        ? 'Independent review required'
-                        : 'Approve & move forward'}
+                    <Button disabled={busy} onClick={() => onApprove(item)}>
+                      <Check /> Approve & move forward
                     </Button>
                     <Button
                       disabled={busy}
@@ -5838,7 +5732,10 @@ function ItemDetail({
                 item.status !== 'Pending approval' &&
                 canSubmit ? (
                 <Button disabled={busy} onClick={() => onSubmit(item)}>
-                  <FileCheck2 /> Submit {item.stage} for approval
+                  <FileCheck2 />{' '}
+                  {item.stage === 'Upload'
+                    ? 'Mark as posted'
+                    : `Submit ${item.stage} for approval`}
                 </Button>
               ) : null}
               {!archived && canManageArchive && (
@@ -7033,9 +6930,9 @@ function OverrideDialog({
         <DialogHeader>
           <DialogTitle>Use a protected Owner override?</DialogTitle>
           <DialogDescription>
-            Use this only when an assigned approval or required second-lens
-            review cannot be completed in time. The reason is recorded
-            permanently, and admins and reviewers are notified.
+            Use this only when nobody who can approve this stage is available in
+            time. The reason is recorded permanently, and admins and approvers
+            are notified.
           </DialogDescription>
         </DialogHeader>
         <Textarea
@@ -7069,6 +6966,7 @@ function MoveDialog({
   onConfirm: () => void;
 }) {
   const approving = intent?.item.status === 'Pending approval';
+  const posting = !approving && intent?.item.stage === 'Upload';
   return (
     <Dialog open={Boolean(intent)} onOpenChange={onOpenChange}>
       <DialogContent>
@@ -7076,12 +6974,16 @@ function MoveDialog({
           <DialogTitle>
             {approving
               ? `Approve the move to ${intent?.toStage}?`
-              : `Submit ${intent?.item.stage} for approval?`}
+              : posting
+                ? 'Mark this as posted?'
+                : `Submit ${intent?.item.stage} for approval?`}
           </DialogTitle>
           <DialogDescription>
             {approving
-              ? 'This records your approval and moves the card forward. Script and Production still require second-lens approval or a documented override.'
-              : `The card will stay in ${intent?.item.stage} until an accountable owner approves it. Nothing moves silently.`}
+              ? 'This records your approval and moves the card forward.'
+              : posting
+                ? 'The card moves to Post-Upload. Final approval was already given in Production.'
+                : `The card will stay in ${intent?.item.stage} until someone approves it.`}
           </DialogDescription>
         </DialogHeader>
         {intent && (
@@ -7100,7 +7002,11 @@ function MoveDialog({
             Cancel
           </Button>
           <Button onClick={onConfirm}>
-            {approving ? 'Approve & move' : 'Submit for approval'}
+            {approving
+              ? 'Approve & move'
+              : posting
+                ? 'Mark as posted'
+                : 'Submit for approval'}
           </Button>
         </DialogFooter>
       </DialogContent>

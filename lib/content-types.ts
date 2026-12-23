@@ -33,7 +33,7 @@ export const STAGE_STEPS: Record<Stage, readonly string[]> = {
     'Ad hoc publish check',
     'Edit or design',
     'Harshit quality check',
-    'Chahal final approval',
+    'Final approval',
   ],
   Upload: ['Platform scheduling', 'Publishing'],
   'Post-Upload': [
@@ -158,12 +158,9 @@ export type ContentItem = {
   consulted: Person[];
   informed: Person[];
   raci: Record<Stage, RaciAssignment>;
-  secondLens:
-    | 'Not needed'
-    | 'Awaiting review'
-    | 'Approved'
-    | 'Changes requested'
-    | 'Overridden';
+  /** Who submitted the stage that is now waiting for approval. */
+  requestedBy?: Person;
+  requestedAt?: string;
   links: ItemLink[];
   history: HistoryEvent[];
   comments: Comment[];

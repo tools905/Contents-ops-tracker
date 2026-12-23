@@ -53,6 +53,13 @@ function initials(name: string) {
     .slice(0, 2)
     .toUpperCase();
 }
+function formatDateTime(value: string) {
+  return new Date(value).toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    dateStyle: 'medium',
+    timeStyle: 'short',
+  });
+}
 
 export type LiveSnapshot = {
   currentUser: Person;
@@ -107,6 +114,27 @@ export async function loadAccessState(
   };
 }
 
+const PAGE_SIZE = 1000;
+/** Supabase caps each response, so read tables that outgrow it page by page. */
+async function loadAllRows(
+  client: SupabaseClient,
+  table: string,
+  orderBy: string[],
+) {
+  const rows = [];
+  for (;;) {
+    let query = client.from(table).select('*');
+    for (const column of orderBy) query = query.order(column);
+    const { data, error } = await query.range(
+      rows.length,
+      rows.length + PAGE_SIZE - 1,
+    );
+    if (error) return { data: null, error };
+    rows.push(...data);
+    if (data.length < PAGE_SIZE) return { data: rows, error: null };
+  }
+}
+
 export async function loadLiveSnapshot(
   client: SupabaseClient,
   user: User,
@@ -118,7 +146,6 @@ export async function loadLiveSnapshot(
     rolesRes,
     itemsRes,
     assignmentsRes,
-    reviewsRes,
     linksRes,
     historyRes,
     commentsRes,
@@ -143,16 +170,9 @@ export async function loadLiveSnapshot(
       .from('content_items')
       .select('*')
       .order('updated_at', { ascending: false }),
-    client.from('item_stage_assignments').select('*'),
-    client
-      .from('stage_reviews')
-      .select('*')
-      .order('created_at', { ascending: false }),
+    loadAllRows(client, 'item_stage_assignments', ['id']),
     client.from('content_links').select('*'),
-    client
-      .from('stage_history')
-      .select('*')
-      .order('created_at', { ascending: true }),
+    loadAllRows(client, 'stage_history', ['created_at', 'id']),
     client
       .from('comments')
       .select('*')
@@ -193,7 +213,6 @@ export async function loadLiveSnapshot(
     rolesRes,
     itemsRes,
     assignmentsRes,
-    reviewsRes,
     linksRes,
     historyRes,
     commentsRes,
@@ -256,17 +275,15 @@ export async function loadLiveSnapshot(
         assignment.content_item_id === row.id &&
         assignment.stage === row.current_stage,
     );
-    const latestReview = (reviewsRes.data ?? []).find(
-      (review) =>
-        review.content_item_id === row.id && review.stage === row.current_stage,
-    );
-    const secondLens = !['script', 'production'].includes(row.current_stage)
-      ? 'Not needed'
-      : latestReview?.decision === 'approved'
-        ? 'Approved'
-        : latestReview?.decision === 'changes_requested'
-          ? 'Changes requested'
-          : 'Awaiting review';
+    const request =
+      row.stage_status === 'pending_approval'
+        ? (historyRes.data ?? []).findLast(
+            (event) =>
+              event.content_item_id === row.id &&
+              event.action === 'submitted' &&
+              event.from_stage === row.current_stage,
+          )
+        : undefined;
     const raci = Object.fromEntries(
       Object.entries(stageFromDb).map(([dbStage, stage]) => {
         const stageAssignments = assignmentRows.filter(
@@ -325,7 +342,8 @@ export async function loadLiveSnapshot(
         .filter((assignment) => assignment.assignment_type === 'informed')
         .map((assignment) => fallbackPerson(assignment.profile_id)),
       raci,
-      secondLens: secondLens as ContentItem['secondLens'],
+      requestedBy: request ? fallbackPerson(request.actor_id) : undefined,
+      requestedAt: request ? formatDateTime(request.created_at) : undefined,
       publishedAt: row.published_at ?? undefined,
       archivedAt: row.archived_at ?? undefined,
       archivedBy: row.archived_by ? fallbackPerson(row.archived_by) : undefined,
@@ -347,11 +365,7 @@ export async function loadLiveSnapshot(
             ? stageFromDb[event.from_stage]
             : undefined,
           toStage: event.to_stage ? stageFromDb[event.to_stage] : undefined,
-          at: new Date(event.created_at).toLocaleString('en-IN', {
-            timeZone: 'Asia/Kolkata',
-            dateStyle: 'medium',
-            timeStyle: 'short',
-          }),
+          at: formatDateTime(event.created_at),
           note: event.note ?? undefined,
           flagged: event.action === 'override_advanced',
         })),

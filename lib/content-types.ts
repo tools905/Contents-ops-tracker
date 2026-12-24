@@ -95,6 +95,8 @@ export type ItemLink = {
   kind: string;
   url: string;
   platform?: string;
+  /** Who opened the published post and ticked that it looks right. */
+  checkedBy?: string;
 };
 export type PlatformTarget = { platform: string; contentType: string };
 export type HistoryEvent = {
@@ -210,19 +212,19 @@ export function formatLabel(item: PlatformFields) {
         .join(', ');
 }
 
-export function publishedPostLink(
+export function publishedPost(
   item: Pick<ContentItem, 'links'>,
   platform: string,
 ) {
   return item.links.find(
     (link) => link.kind === 'published_post' && link.platform === platform,
-  )?.url;
+  );
 }
 
 export function missingPostLinks(item: PlatformFields & { links: ItemLink[] }) {
   return itemTargets(item)
     .map((target) => target.platform)
-    .filter((platform) => !publishedPostLink(item, platform));
+    .filter((platform) => !publishedPost(item, platform));
 }
 
 /** Post-Upload checkpoints that need every published post's link first. */
@@ -276,3 +278,9 @@ export type DepartmentRequest = {
   neededBy: string;
   status: 'New' | 'Accepted' | 'Scheduled';
 };
+
+export function uncheckedPosts(item: PlatformFields & { links: ItemLink[] }) {
+  return itemTargets(item)
+    .map((target) => target.platform)
+    .filter((platform) => !publishedPost(item, platform)?.checkedBy);
+}

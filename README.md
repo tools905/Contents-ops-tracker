@@ -9,7 +9,7 @@ The workflow inside those headings is:
 - Shoot: shoot brief and recording
 - Production: editing/design, Harshit quality control and final approval
 - Upload: platform scheduling and publishing (no separate approval)
-- Post-Upload: publish confirmation, live-link capture and learning notes
+- Post-Upload: publish confirmation, live-link capture and learning notes. Every platform needs its post link and a "Post is live and looks right" tick before the card can finish
 
 Every stage except Upload needs one approval, from the Accountable person or any Content Approver. A Content Approver never approves a stage they submitted; in Script and Production, neither does the Accountable person. Cards waiting for approval show who asked and who can approve.
 

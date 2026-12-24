@@ -354,6 +354,9 @@ export async function loadLiveSnapshot(
           kind: link.kind,
           url: link.url,
           platform: link.platform ?? undefined,
+          checkedBy: link.checked_at
+            ? fallbackPerson(link.checked_by).name
+            : undefined,
         })),
       history: (historyRes.data ?? [])
         .filter((event) => event.content_item_id === row.id)

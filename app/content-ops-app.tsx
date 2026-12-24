@@ -139,9 +139,10 @@ import {
   formatLabel,
   itemTargets,
   missingPostLinks,
+  uncheckedPosts,
   nextRouteStage,
   platformLabel,
-  publishedPostLink,
+  publishedPost,
   type AppRole,
   type CalendarImportBatch,
   type CadenceFrequency,
@@ -486,6 +487,11 @@ export default function ContentOpsApp({
     const missing = missingPostLinks(item);
     if (item.stage === 'Post-Upload' && missing.length)
       return showNotice(`Add the post link first: ${missing.join(', ')}`);
+    const unchecked = uncheckedPosts(item);
+    if (item.stage === 'Post-Upload' && unchecked.length)
+      return showNotice(
+        `Open the post and tick that it looks right first: ${unchecked.join(', ')}`,
+      );
     if (!demoMode)
       return mutateLive(
         async (supabase) => {
@@ -933,6 +939,43 @@ export default function ContentOpsApp({
       ),
     );
     showNotice(`${platform} post link saved.`);
+  };
+
+  const setPostChecked = async (
+    item: ContentItem,
+    platform: string,
+    checked: boolean,
+  ) => {
+    const message = checked
+      ? `${platform} post checked.`
+      : `${platform} post check removed.`;
+    if (!demoMode)
+      return mutateLive(async (supabase) => {
+        const { error } = await supabase.rpc('set_post_checked', {
+          p_item_id: item.id,
+          p_platform: platform,
+          p_checked: checked,
+        });
+        if (error) throw error;
+      }, message);
+    setItems((all) =>
+      all.map((row) =>
+        row.id === item.id
+          ? {
+              ...row,
+              links: row.links.map((link) =>
+                link.kind === 'published_post' && link.platform === platform
+                  ? {
+                      ...link,
+                      checkedBy: checked ? rolePerson.name : undefined,
+                    }
+                  : link,
+              ),
+            }
+          : row,
+      ),
+    );
+    showNotice(message);
   };
 
   const addComment = async (
@@ -2003,6 +2046,7 @@ export default function ContentOpsApp({
         onOpenChange={(open) => !open && setSelectedId(undefined)}
         onStepChange={setWorkflowStep}
         onSavePostLink={savePostLink}
+        onCheckPost={setPostChecked}
         onSubmit={submitStage}
         onApprove={approve}
         onRequestChanges={requestChanges}
@@ -4178,7 +4222,7 @@ function MetricsCard({
             onClick={() =>
               onSave(item, {
                 platform: item.platform,
-                contentUrl: publishedPostLink(item, item.platform),
+                contentUrl: publishedPost(item, item.platform)?.url,
                 recordedOn: new Date().toISOString().slice(0, 10),
                 reach: 0,
                 impressions: 0,
@@ -5274,6 +5318,7 @@ function ItemDetail({
   onOpenChange,
   onStepChange,
   onSavePostLink,
+  onCheckPost,
   onSubmit,
   onApprove,
   onRequestChanges,
@@ -5292,6 +5337,7 @@ function ItemDetail({
   onOpenChange: (open: boolean) => void;
   onStepChange: (item: ContentItem, step: string) => void;
   onSavePostLink: (item: ContentItem, platform: string, url: string) => void;
+  onCheckPost: (item: ContentItem, platform: string, checked: boolean) => void;
   onSubmit: (item: ContentItem) => void;
   onApprove: (item: ContentItem) => void;
   onRequestChanges: (item: ContentItem, note: string) => void;
@@ -5437,6 +5483,9 @@ function ItemDetail({
                   }
                   onSave={(platform, url) =>
                     onSavePostLink(item, platform, url)
+                  }
+                  onCheck={(platform, checked) =>
+                    onCheckPost(item, platform, checked)
                   }
                 />
               )}
@@ -5764,14 +5813,17 @@ function PostLinks({
   busy,
   canEdit,
   onSave,
+  onCheck,
 }: {
   item: ContentItem;
   busy: boolean;
   canEdit: boolean;
   onSave: (platform: string, url: string) => void;
+  onCheck: (platform: string, checked: boolean) => void;
 }) {
   const [drafts, setDrafts] = useState<Record<string, string>>({});
   const missing = missingPostLinks(item);
+  const unchecked = uncheckedPosts(item);
   return (
     <div>
       <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
@@ -5787,9 +5839,20 @@ function PostLinks({
           </AlertDescription>
         </Alert>
       )}
+      {!missing.length && unchecked.length > 0 && (
+        <Alert className="mb-3 border-[#dfa126]/40 bg-[var(--warning-subtle)] text-[var(--warning-foreground)]">
+          <Link2 />
+          <AlertTitle>Check the post: {unchecked.join(', ')}</AlertTitle>
+          <AlertDescription>
+            Open the post and tick the box if it looks right. The card cannot
+            finish until every platform is ticked.
+          </AlertDescription>
+        </Alert>
+      )}
       <div className="space-y-2">
         {itemTargets(item).map(({ platform }) => {
-          const saved = publishedPostLink(item, platform);
+          const post = publishedPost(item, platform);
+          const saved = post?.url;
           const draft = drafts[platform] ?? saved ?? '';
           return (
             <form
@@ -5840,6 +5903,23 @@ function PostLinks({
                 >
                   Open post <ExternalLink className="size-3.5" />
                 </a>
+              )}
+              {saved && (
+                <label className="flex w-full items-center gap-2 text-sm">
+                  <Checkbox
+                    checked={Boolean(post?.checkedBy)}
+                    disabled={busy || !canEdit || item.lifecycle !== 'Active'}
+                    onCheckedChange={(checked) =>
+                      onCheck(platform, checked === true)
+                    }
+                  />
+                  Post is live and looks right
+                  {post?.checkedBy && (
+                    <span className="text-muted-foreground">
+                      · {post.checkedBy}
+                    </span>
+                  )}
+                </label>
               )}
             </form>
           );

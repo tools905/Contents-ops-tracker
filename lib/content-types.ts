@@ -142,7 +142,7 @@ export type ContentItem = {
   title: string;
   contentType: string;
   platform: string;
-  /** Set only when one promotional post goes to several platforms. */
+  /** Set only when one promotional or knowledge post goes to several platforms. */
   platformTargets?: PlatformTarget[];
   pillar: ContentPillar;
   workflowRoute: WorkflowRoute;

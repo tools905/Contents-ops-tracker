@@ -6582,6 +6582,8 @@ const SELECTABLE_PLATFORMS = Object.keys(PLATFORM_CONTENT_TYPES).filter(
   (platform) => platform !== 'Multi-platform',
 );
 
+const MULTI_PLATFORM_PILLARS: ContentPillar[] = ['Knowledge', 'Promotional'];
+
 function CreateDialog({
   open,
   onOpenChange,
@@ -6622,7 +6624,7 @@ function CreateDialog({
   const accountableIds =
     chosenAccountableIds ??
     raci[firstStage].accountable.map((person) => person.id);
-  const multiPlatform = pillar === 'Promotional';
+  const multiPlatform = MULTI_PLATFORM_PILLARS.includes(pillar);
   const changeTargets = (next: PlatformTarget[]) => {
     setTargets(next);
     setWorkflowRoute(
@@ -6690,7 +6692,10 @@ function CreateDialog({
                 onChange={(event) => {
                   const next = event.target.value as ContentPillar;
                   setPillar(next);
-                  if (next !== 'Promotional' && targets.length !== 1)
+                  if (
+                    !MULTI_PLATFORM_PILLARS.includes(next) &&
+                    targets.length !== 1
+                  )
                     changeTargets(
                       targets.length
                         ? targets.slice(0, 1)
